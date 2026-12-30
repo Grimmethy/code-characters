@@ -1,0 +1,48 @@
+// The character menu: ten places, and the workshop where a commoner is made. The game hands in what it can do; everything is kept in this browser.
+import {PLACES, RACES, BODY, DYES, COLOUR, choices, commoner, become, anybody, saved, keep, css} from './people.mjs';
+const make = (tag, set = {}, ...kids) => { const e = Object.assign(document.createElement(tag), set); e.append(...kids); return e; };
+const NAMES = {hair: 'Hair', beard: 'Beard', horns: 'Horns', top: 'Top', bottom: 'Bottoms', shoes: 'Shoes', belt: 'Belt', hat: 'Hat'}, HORNS = {swept: 'Swept back', curled: 'Curled', short: 'Short'};
+export function menu(root, game) {
+  let all = saved(localStorage), at = -1, person = null, tab = 'Race', slot = 'top', colour = 'skin', words = {}, due = 0, sure = false;
+  fetch(new URL('models/people/index.json', import.meta.url)).then(r => r.json()).then(d => { for (const s in d.slots) words[s] = Object.fromEntries(d.slots[s]); }).catch(() => {});
+  const word = (s, v) => !v ? (s === 'shoes' ? 'Barefoot' : 'None') : s === 'horns' ? HORNS[v] : words[s]?.[v] || v;
+  const button = (text, go, set = {}) => make('button', {type: 'button', textContent: text, onclick: go, ...set});
+  const change = () => { cancelAnimationFrame(due); due = requestAnimationFrame(() => game.show(person)); };                       // sliders move faster than a body can be made
+  const slider = ([name, low, high], value, set, step = (high - low) / 200) => { const i = make('input', {type: 'range', min: low, max: high, step, value, oninput: () => set(+i.value)}); i.setAttribute('aria-label', name); return make('label', {className: 'slide'}, make('span', {textContent: name}), i); };
+  const chips = (list, now, pick, text) => make('div', {className: 'chips'}, ...list.map(v => { const b = button(text(v), () => pick(v)); b.setAttribute('aria-pressed', v === now); return b; }));
+  const store = () => { try { keep(localStorage, all); return true; } catch { game.say('This browser would not save. Free some space or leave private mode.'); return false; } };
+  function places() {
+    person = null; sure = false; if (at < 0) at = all.last; const who = all.people[at]; game.show(who || null);
+    root.replaceChildren(make('h1', {textContent: 'Your characters'}), make('div', {className: 'places'}, ...all.people.map((p, i) => {
+      const b = button('', () => { at = i; sure = false; p ? places() : begin(); }, {className: 'place'}); b.setAttribute('aria-pressed', i === at && !!p); b.setAttribute('aria-label', p ? `${p.name}, ${RACES[p.race].name}` : `Place ${i + 1}: empty`);
+      if (p?.picture) b.append(make('img', {src: p.picture, alt: ''})); else b.append(make('i', {textContent: p ? '' : '+'})); b.append(make('b', {textContent: p ? p.name : 'Empty'}), make('small', {textContent: p ? RACES[p.race].name : ' '})); return b; })),
+      who ? make('div', {className: 'foot'}, button('Enter the forest', () => enter(who), {className: 'go'}), button('Change', () => begin(who)), button(sure ? `Delete ${who.name} for good?` : 'Delete', () => { if (!sure) { sure = true; const f = root.querySelector('.bin'); f.textContent = `Delete ${who.name} for good?`; f.classList.add('sure'); return; } all.people[at] = null; if (all.last === at) all.last = -1; at = -1; store(); places(); }, {className: 'bin'}))
+        : make('p', {textContent: 'Pick an empty place to make somebody.'}), button('Meet the ready-made ones', () => game.others(), {className: 'plain'}));
+  }
+  function begin(p) { person = p ? structuredClone(p) : commoner('human'); tab = 'Race'; workshop(); change(); }
+  const again = () => { workshop(); change(); };
+  const parts = {
+    Race: () => [chips(Object.keys(RACES), person.race, r => { person = become(person, r); again(); }, r => RACES[r].name), make('p', {textContent: `A commoner: no weapon, plain clothes. ${Object.entries(RACES[person.race].up).map(([k, v]) => `${k.toUpperCase()} +${v}`).join(', ')}.`})],
+    Body: () => [...Object.entries(BODY).filter(([k]) => k !== 'nose' || person.race !== 'dragonborn').map(([k, s]) => slider(s, person.body[k], v => { person.body[k] = v; change(); })), button('Back to usual', () => { person.body = {...RACES[person.race].body}; again(); }, {className: 'plain'})],
+    Looks: () => Object.entries(choices(person.race)).filter(([s]) => ['hair', 'beard', 'horns'].includes(s)).flatMap(([s, list]) => [make('h2', {textContent: person.race === 'dragonborn' && s === 'hair' ? 'Crest' : NAMES[s]}), chips(list, person.wear[s], v => { person.wear[s] = v; again(); }, v => word(s, v))]),
+    Clothes: () => { const can = choices(person.race), slots = ['top', 'bottom', 'shoes', 'belt', 'hat']; return [chips(slots, slot, s => { slot = s; workshop(); }, s => NAMES[s]), make('h2', {textContent: NAMES[slot]}), chips(can[slot], person.wear[slot], v => { person.wear[slot] = v; again(); }, v => word(slot, v)), ...(person.wear[slot] ? colours(slot) : [])]; },
+    Colours: () => [chips(Object.keys(DYES), colour, c => { colour = c; workshop(); }, c => DYES[c]), ...colours(colour)],
+  };
+  function colours(c) {
+    const look = make('div', {className: 'swatch'}), now = () => { const [h, s, l] = person.colours[c]; look.style.background = css([h, s, l]); list.style.setProperty('--h', h); list.style.setProperty('--s', s + '%'); list.style.setProperty('--l', l + '%'); };
+    const list = make('div', {className: 'dye'}, look, ...COLOUR.map((s, i) => slider(s, person.colours[c][i], v => { person.colours[c][i] = v; now(); game.dye(person); }, 1))); now(); return [list];
+  }
+  function workshop() {
+    const kept = root.querySelector('.page')?.scrollTop || 0, was = root.dataset.tab; root.dataset.tab = tab;
+    const name = make('input', {type: 'text', maxLength: 24, placeholder: 'Name', value: person.name, oninput: () => { person.name = name.value; }}); name.setAttribute('aria-label', 'Name');
+    const page = make('div', {className: 'page'}, ...parts[tab]());
+    root.replaceChildren(make('div', {className: 'head'}, button('‹ Back', places, {className: 'plain'}), name, button('Surprise me', () => { const n = person.name; person = anybody(); person.name = n; again(); })), make('div', {className: 'tabs'}, ...Object.keys(parts).map(t => { const b = button(t, () => { tab = t; workshop(); }); b.setAttribute('aria-pressed', t === tab); return b; })), page,
+      make('div', {className: 'foot'}, button('Enter the forest', () => enter(person), {className: 'go'})));
+    if (was === tab) page.scrollTop = kept;
+  }
+  async function enter(p) {
+    p.name = p.name.trim() || `${RACES[p.race].name} ${at + 1}`; cancelAnimationFrame(due); if (!await game.show(p)) return;
+    p.picture = game.picture(); all = saved(localStorage); all.people[at] = structuredClone(p); all.last = at; store(); person = null; root.hidden = true; game.enter(p);
+  }
+  return {open() { all = saved(localStorage); at = -1; root.hidden = false; places(); }, places: PLACES};
+}

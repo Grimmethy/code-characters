@@ -27,6 +27,22 @@ python -m code_characters my-gnome
 
 Anything you leave out keeps its standard value. The full list is `BASE` at the top of [`character.py`](code_characters/character.py) (gnomes) or [`goblin.py`](code_characters/goblin.py) (goblins). A setting that does not exist is refused, so typing mistakes show at once.
 
+## Make a person
+
+![Nine people, one of each race](docs/people.jpg)
+
+The viewer opens with ten empty places. Pick one and make a commoner: human, elf, half-elf, dwarf, halfling, gnome, half-orc, tiefling or dragonborn. They start with plain clothes and bare hands.
+
+![Making a dwarf](docs/workshop.jpg)
+
+* **Body:** ten sliders, such as height, build, belly, shoulders, legs and nose.
+* **Looks and clothes:** hair, beard, horns or crest, and several choices each for top, bottoms, shoes, belt and hat.
+* **Colours:** three sliders each for skin, hair, eyes and every garment.
+
+A character is saved when you enter the forest and is there next time. It is kept in that browser only, so a phone and a computer each have their own ten.
+
+Every head, hairstyle and garment is one small model on the same bones, coloured only light and dark. The page dyes the pieces and one function moves every point to fit the body, so clothes fit everybody. To add a garment, write one function in [`people.py`](code_characters/people.py) and add its name to the list in [`people.mjs`](viewer/people.mjs). To open the ready-made characters straight away, add `?character=hooble` to the address.
+
 ## Goblins: made of swappable parts
 
 ![Five goblins](docs/goblins.jpg)

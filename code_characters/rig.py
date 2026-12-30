@@ -62,6 +62,9 @@ def weights(points, part):
     tie(part == "head", "chest", "head", ease(23.8, 25.6, z))
     tie(part == "hair", "head", "hair", np.clip((32.6 - z) / 10, 0, 1) ** 1.3 * (.3 + .7 * ease(-5, -1, y)))
     tie(part == "ear", "head", "hair", .75 * ease(5, 13, np.abs(x)))
+    tie(part == "horn", "head")
+    for s, side in (("R", x < 0), ("L", x >= 0)):       # cloth round the legs goes along with the nearest one
+        tie((part == "skirt") & side, "hips", "thigh" + s, ease(16.5, 8.5, z) * np.clip(np.abs(x) / 2.2, 0, 1))
     tie(part == "hat", "head", "hat", np.clip((z - 35.5) / 6, 0, 1) ** 1.2)
     for s in "RL":
         to = lambda n: np.linalg.norm(points - REST[n + s], axis=1)

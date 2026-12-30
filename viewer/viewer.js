@@ -1,5 +1,7 @@
 // Shows a character made by code_characters and lets you drive it. No libraries: it reads the .glb files itself.
 import {attack, shout, words, mod, sweet, power, force, touches, guarded, facing, stored, sight, breathe, parried, FULL, COST, OPEN, ROUND, WIND, HIT, OVER} from './rules.mjs';
+import {shape, pieces, dye, stats as commonerStats} from './people.mjs';
+import {menu as characterMenu} from './select.js';
 const $ = id => document.getElementById(id), base = new URL('.', import.meta.url);
 const gl = $('view').getContext('webgl2', {antialias: true, stencil: true});
 const say = t => { $('note').textContent = t; };
@@ -32,8 +34,8 @@ function program(v, f) {
 let solid, ground, fx, strip;
 function programs() {
   solid = program(`layout(location=0)in vec3 P;layout(location=1)in vec3 N;layout(location=2)in vec4 C;layout(location=3)in uvec4 J;layout(location=4)in vec4 W;
-   uniform mat4 view,place,bones[20];uniform bool alive,shade;out vec3 n,c,w;
-   void main(){ mat4 m=alive?bones[J.x]*W.x+bones[J.y]*W.y:mat4(1.); m=place*m; vec4 q=m*vec4(P,1.); if(shade){ q.xz-=vec2(.55,.6)/.9*q.y; q.y=.004; } w=q.xyz; n=mat3(m)*N; c=C.rgb; gl_Position=view*q; }`,
+   uniform mat4 view,place,bones[20];uniform vec3 tint;uniform bool alive,shade;out vec3 n,c,w;
+   void main(){ mat4 m=alive?bones[J.x]*W.x+bones[J.y]*W.y:mat4(1.); m=place*m; vec4 q=m*vec4(P,1.); if(shade){ q.xz-=vec2(.55,.6)/.9*q.y; q.y=.004; } w=q.xyz; n=mat3(m)*N; c=C.rgb*tint; gl_Position=view*q; }`,
   `in vec3 n,c,w;uniform vec3 eye;uniform float metal,glow;uniform bool shade;out vec4 o;${LIGHT}${FOG}
    void main(){ if(shade){ o=vec4(.03,.07,.02,.38); return; } vec3 v=normalize(eye-w); vec3 r=glow>.5?c*1.9+.12:lit(c,normalize(n),v,metal); o=vec4(show(fog(r,distance(eye,w))),1.); }`);
   fx = program(`layout(location=0)in vec3 P;layout(location=1)in vec2 U;uniform mat4 view;out vec2 u;void main(){ u=U; gl_Position=view*vec4(P,1.); }`,
@@ -53,11 +55,20 @@ function programs() {
 }
 
 // ---- reading a .glb file
-async function load(file) {
+async function parse(file) {
   const got = await fetch(new URL('models/' + file + '.glb', base)); if (!got.ok) throw Error(`${file}.glb: ${got.status}`);
   const buf = await got.arrayBuffer(), size = new DataView(buf).getUint32(12, true), doc = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, size))), start = 28 + size;
   const kinds = {5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5121: Uint8Array}, wide = {SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16};
   const read = i => { const a = doc.accessors[i], v = doc.bufferViews[a.bufferView]; return {a, n: wide[a.type], data: new kinds[a.componentType](buf, start + v.byteOffset, a.count * wide[a.type])}; };
+  return {doc, read, bytes: buf.byteLength};
+}
+function moves(doc, read) {
+  const clips = {};
+  for (const a of doc.animations) { const c = {tracks: {}}; for (const ch of a.channels) { const s = a.samplers[ch.sampler]; c.time = read(s.input).data; c.tracks[ch.target.node + ch.target.path[0]] = read(s.output); } c.length = c.time.at(-1); clips[a.name] = c; }
+  return clips;
+}
+async function load(file) {
+  const {doc, read, bytes} = await parse(file);
   let grip = null, tip = null; if (doc.skins) { const m = read(doc.skins[0].inverseBindMatrices).data; grip = [-m[156], -m[157], -m[158]]; tip = grip; }
   const parts = doc.meshes[0].primitives.map(p => {
     if (grip) { const P = read(p.attributes.POSITION).data, J = read(p.attributes.JOINTS_0).data, W = read(p.attributes.WEIGHTS_0), one = W.a.componentType === 5126 ? 1 : 255; for (let i = 0; i < P.length / 3; i++) if (J[i * 4] === 9 && W.data[i * W.n] > .9 * one) { const v = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]; if (Math.hypot(...sub(v, grip)) > Math.hypot(...sub(tip, grip))) tip = v; } }     // the far end of what the hand holds
@@ -69,11 +80,10 @@ async function load(file) {
     const r = read(p.indices), b = gl.createBuffer(); made.push(b); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, r.data, gl.STATIC_DRAW); gl.bindVertexArray(null);
     const m = doc.materials[p.material]; return {vao, made, count: r.a.count, type: r.a.componentType, metal: m.pbrMetallicRoughness.metallicFactor, glow: m.emissiveFactor ? 1 : 0};
   });
-  const model = {parts, grip, tip, bytes: buf.byteLength, triangles: parts.reduce((n, p) => n + p.count / 3, 0)};
+  const model = {parts, grip, tip, bytes, triangles: parts.reduce((n, p) => n + p.count / 3, 0)};
   if (doc.skins) {
     const inv = read(doc.skins[0].inverseBindMatrices).data; model.inverse = doc.skins[0].joints.map((_, i) => inv.slice(i * 16, i * 16 + 16)); model.parent = [];
-    doc.nodes.forEach((n, i) => (n.children || []).forEach(c => { model.parent[c] = i; })); model.rest = doc.skins[0].joints.map(j => doc.nodes[j].translation); model.clips = {};
-    for (const a of doc.animations) { const c = {tracks: {}}; for (const ch of a.channels) { const s = a.samplers[ch.sampler]; c.time = read(s.input).data; c.tracks[ch.target.node + ch.target.path[0]] = read(s.output); } c.length = c.time.at(-1); model.clips[a.name] = c; }
+    doc.nodes.forEach((n, i) => (n.children || []).forEach(c => { model.parent[c] = i; })); model.rest = doc.skins[0].joints.map(j => doc.nodes[j].translation); model.clips = moves(doc, read);
   }
   return model;
 }
@@ -86,7 +96,7 @@ function bones(m, list, twist = 0) {                                   // list: 
   const world = [], out = new Float32Array(m.rest.length * 16);
   m.rest.forEach((rest, i) => {
     let q = null, t = null, sum = 0;
-    for (const [name, at, all, below = all] of list) { const share = legs(i) ? below : all; if (share < .001) continue; const c = m.clips[name], a = sample(c, i, 'r', at), b = sample(c, i, 't', at) || rest; sum += share; q = q ? mix(q, a, share / sum, true) : a; t = t ? mix(t, b, share / sum) : b; }
+    for (const [name, at, all, below = all] of list) { const share = legs(i) ? below : all; if (share < .001) continue; const c = m.clips[name], a = sample(c, i, 'r', at), own_ = sample(c, i, 't', at), b = own_ ? m.basis ? own_.map((v, a) => rest[a] + (v - m.basis[i][a]) * (i ? m.size : m.stride)) : own_ : rest; sum += share; q = q ? mix(q, a, share / sum, true) : a; t = t ? mix(t, b, share / sum) : b; }
     if (twist && i === 1) q = turned(-twist, q); const own = pose(q, t); world[i] = m.parent[i] === undefined ? own : mul(world[m.parent[i]], own); out.set(mul(world[i], m.inverse[i]), i * 16);
   });
   return out;
@@ -98,13 +108,14 @@ let hero, wood, drawing = false, tall = 1;
 function wish() {
   let x = stick.x, y = stick.y; const on = (...k) => k.some(n => keys.has(n));
   if (on('a', 'arrowleft')) x -= 1; if (on('d', 'arrowright')) x += 1; if (on('w', 'arrowup')) y -= 1; if (on('s', 'arrowdown')) y += 1;
-  const l = Math.hypot(x, y); return l > 1 ? [x / l, y / l, 1] : [x, y, l];
+  if (inMenu()) return [0, 0, 0]; const l = Math.hypot(x, y); return l > 1 ? [x / l, y / l, 1] : [x, y, l];
 }
 // ---- goblins: they run out of the trees, gather round you, hop about, and scatter when you charge at them
 const EDGE = 9.6, mob = [], models = new Map(), tallOf = r => r.tall || (r.kind === 'goblin' ? .82 : 1), chance = (a, b) => a + Math.random() * (b - a);
 let wild = [], coming = 0;
 const crowd = () => { const n = mob.filter(g => !g.leaving && g.hp > 0).length; $('away').hidden = !n; say(n ? `${n} goblin${n > 1 ? 's' : ''} in the forest.` : 'All quiet again.'); };
 async function spawn() {
+  if (inMenu()) return;
   if (!wild.length) return say('There are no goblins built yet.');
   const who = wild[Math.floor(Math.random() * wild.length)]; coming++; if (!models.has(who.file)) models.set(who.file, load(who.file));
   try {
@@ -124,7 +135,7 @@ const off = g => { const d = Math.abs(bearing(g) - me.way) % (2 * Math.PI); retu
 const nearest = (reach, score = far) => alive().filter(g => far(g) <= reach).sort((a, b) => score(a) - score(b))[0];
 const tire = (o, n, rest = .7) => { o.air = Math.max(0, o.air - n); o.rest = rest; }, puffed = what => { say(`Too out of breath to ${what}. Wait a moment.`); return false; };
 const CLIP = {R: '', L: 'L', H: 'H'}, ready = (o, from) => { act(o, 'attack' + CLIP[from]); Object.assign(o, {from, hold: true, held: 0, power: 0, was: 0, hit: new Set(), step: 0, tell: 0}); };
-const loose = (o, d, reach_) => { o.hold = false; o.rush = [o.vx || 0, o.vz || 0]; o.step = Math.max(0, Math.min(reach_, d - .76)); };       // let go, with a step towards somebody d away
+const loose = (o, d, reach_) => { o.hold = false; o.rush = [o.vx || 0, o.vz || 0]; o.step = Math.max(0, Math.min(reach_, d - (o.close || .76))); };       // let go, with a step towards somebody d away
 /** Start a swing from 'R'ight, 'L'eft or overhead ('H'): the way the mouse last went. It waits wound up until let go: the longer, the harder. */
 function swing(from = play.side) {
   if (!hero || (me.act && !isBlock(me))) return false; if (me.air < COST.swing) return puffed('swing'); tire(me, COST.swing); ready(me, from); me.said = false;
@@ -340,7 +351,7 @@ function advance(dt) {                                                 // the wh
   if (l > .15 && me.hp > 0) begin(); if (play.back) { const d = reach(me.way + Math.PI - cam.way); cam.way += d * (1 - Math.exp(-12 * dt)); if (Math.abs(d) < .03) play.back = false; }
   let face = play.free || play.back ? me.way : cam.way + Math.PI, go = face; if ((isSwing(me) || me.act === 'kick') && me.aim && me.aim.hp > 0 && !play.free) face += Math.max(-.6, Math.min(.6, reach(bearing(me.aim) - face)));       // she leans into the one you mean
                                                     // you look where the camera looks, unless Alt is down
-  move(me, hero, tall, play.on && me.hp > 0 ? face : null, pace, dt, pace ? Math.atan2(x, y) + go - Math.PI : null, 20);
+  move(me, hero, hero.stride || tall, play.on && me.hp > 0 ? face : null, pace, dt, pace ? Math.atan2(x, y) + go - Math.PI : null, 20);
   const r = Math.hypot(me.x, me.z); if (r > 5) { me.x *= 5 / r; me.z *= 5 / r; }                                   // stay in the clearing
   for (const g of mob) move(g, g.m, g.tall, ...think(g, dt), dt);
   for (let i = mob.length; i--;) if (mob[i].leaving && Math.hypot(mob[i].x, mob[i].z) > EDGE) { if (shown_ === mob[i]) card(null); drop(mob[i]); mob.splice(i, 1); }
@@ -349,11 +360,11 @@ function advance(dt) {                                                 // the wh
 }
 function draw() {
   const c = gl.canvas, s = Math.min(devicePixelRatio || 1, 2), W = Math.round(c.clientWidth * s), H = Math.round(c.clientHeight * s); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-  const open = !$('sheet').hidden, side = open && innerWidth >= 800; gl.viewport(side ? -W * .23 : 0, open && !side ? H * .28 : 0, W, H); gl.clearColor(.80, .905, .965, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
-  const sx = Math.cos(cam.way) * cam.over, sz = -Math.sin(cam.way) * cam.over, high = .56 + .2 * cam.over, to = [cam.x + sx, high, cam.z + sz], far = cam.far * Math.max(1, .8 / Math.sqrt(W / H)), eye = [cam.x + sx + Math.sin(cam.way) * Math.cos(cam.tip) * far, Math.max(.08, high + Math.sin(cam.tip) * far), cam.z + sz + Math.cos(cam.way) * Math.cos(cam.tip) * far], view = mul(lens(.72, W / H, .05, 90), look(eye, to));
+  const open = !$('sheet').hidden || inMenu(), side = open && (inMenu() || innerWidth >= 800); gl.viewport(side ? -W * (inMenu() ? $('menu').offsetWidth / innerWidth / 2 : .23) : 0, open && !side ? H * .28 : 0, W, H); gl.clearColor(.80, .905, .965, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+  const sx = Math.cos(cam.way) * cam.over, sz = -Math.sin(cam.way) * cam.over, grown = Math.max(1, tall), high = (inMenu() ? .5 : .56 + .2 * cam.over) * grown, to = [cam.x + sx, high, cam.z + sz], far = cam.far * Math.max(1, .8 / Math.sqrt(W / H)) * (inMenu() ? grown : Math.sqrt(grown)), eye = [cam.x + sx + Math.sin(cam.way) * Math.cos(cam.tip) * far, Math.max(.08, high + Math.sin(cam.tip) * far), cam.z + sz + Math.cos(cam.way) * Math.cos(cam.tip) * far], view = mul(lens(.72, W / H, .05, 90), look(eye, to));
   gl.useProgram(ground.p); gl.uniformMatrix4fv(ground.at.view, false, view); gl.uniform3fv(ground.at.eye, eye); gl.bindVertexArray(floor); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   gl.useProgram(solid.p); gl.uniformMatrix4fv(solid.at.view, false, view); gl.uniform3fv(solid.at.eye, eye);
-  const all = (m, place, b, shade) => { gl.uniformMatrix4fv(solid.at.place, false, place); gl.uniform1i(solid.at.alive, b ? 1 : 0); gl.uniform1i(solid.at.shade, shade ? 1 : 0); if (b) gl.uniformMatrix4fv(solid.at.bones, false, b); for (const p of m.parts) { gl.uniform1f(solid.at.metal, p.metal); gl.uniform1f(solid.at.glow, p.glow); gl.bindVertexArray(p.vao); if (!b) gl.vertexAttribI4ui(3, 0, 0, 0, 0); gl.drawElements(gl.TRIANGLES, p.count, p.type, 0); } };
+  const all = (m, place, b, shade) => { gl.uniformMatrix4fv(solid.at.place, false, place); gl.uniform1i(solid.at.alive, b ? 1 : 0); gl.uniform1i(solid.at.shade, shade ? 1 : 0); if (b) gl.uniformMatrix4fv(solid.at.bones, false, b); for (const p of m.parts) { gl.uniform3fv(solid.at.tint, p.tint || WHITE); gl.uniform1f(solid.at.metal, p.metal); gl.uniform1f(solid.at.glow, p.glow); gl.bindVertexArray(p.vao); if (!b) gl.vertexAttribI4ui(3, 0, 0, 0, 0); gl.drawElements(gl.TRIANGLES, p.count, p.type, 0); } };
   const still = pose([0, 0, 0, 1], [0, 0, 0]), cast_ = [[hero, me], ...mob.map(g => [g.m, g])].map(([m, o]) => {
     const c = m.clips[o.act || 'jump'], t = Math.min(o.t, c.length), u = !o.act ? 0 : o.act === 'die' ? Math.min(1, o.t / .07) : Math.min(1, Math.min(t, c.length - t) / .08), run = Math.min(1, o.speed * 1.6), low = isSwing(o) || isBlock(o) ? u * (1 - run) : u;             // arms fight, legs keep walking
     return [m, place(o), bones(m, [['idle', o.idle, (1 - run) * (1 - u), (1 - run) * (1 - low)], ['run', o.run, run * (1 - o.fear) * (1 - u), run * (1 - o.fear) * (1 - low)], ['panic', o.run, run * o.fear * (1 - u), run * o.fear * (1 - low)], [o.act || 'jump', t, u, low]], o.turn)]; });
@@ -366,10 +377,44 @@ let floor;
 
 // ---- the cast, the code and the controls
 let cast = [], shown = 0;
-const FILES = [['Recipe', null, 'Every setting of this character. Change one and you get somebody else.'], ['Shapes', 'shapes.py', 'The building blocks: lumps, tubes, turned shapes and rings.'], ['Character', 'character.py', 'Turns a recipe into a figure, piece by piece.'], ['Movement', 'rig.py', 'The bones, and how they run, breathe and jump.']];
+const FILES = [['Recipe', null, 'Every setting of this character. Change one and you get somebody else.'], ['Shapes', 'shapes.py', 'The building blocks: lumps, tubes, turned shapes and rings.'], ['Character', 'character.py', 'Turns a recipe into a figure, piece by piece.'], ['Movement', 'rig.py', 'The bones, and how they run, breathe and jump.'], ['People', 'people.py', 'Nine races, hair and clothes, all in loose pieces that share the same bones.']];
 function pick(list, i) { [...list.children].forEach((b, j) => b.setAttribute('aria-selected', i === j)); }
+const inMenu = () => !$('menu').hidden, WHITE = [1, 1, 1], cupboard = new Map();
+let person = null, asked = 0;
+const piece = name => { if (!cupboard.has(name)) cupboard.set(name, parse('people/' + name).catch(e => { cupboard.delete(name); throw e; })); return cupboard.get(name); };
+/** One body out of loose pieces: every point of skin and cloth goes where the shape says. */
+async function dress(p) {
+  const names = pieces(p), got = await Promise.all(names.map(piece)), {doc, read} = got[0], skin = doc.skins[0], inv = read(skin.inverseBindMatrices).data, rest = skin.joints.map((_, i) => [-inv[i * 16 + 12], -inv[i * 16 + 13], -inv[i * 16 + 14]]), s = shape(p.body, rest), parent = [], clips = moves(doc, read);
+  doc.nodes.forEach((n, i) => (n.children || []).forEach(c => { parent[c] = i; })); const grip = s.joint[9]; let tip = grip, triangles = 0;
+  const parts = got.flatMap(({doc, read}, k) => doc.meshes[0].primitives.map(m => {
+    const A = m.attributes, P = read(A.POSITION).data, J = read(A.JOINTS_0).data, W = read(A.WEIGHTS_0).data, own = s.own(names[k]), to = new Float32Array(P.length);
+    for (let i = 0; i < P.length / 3; i++) { const v = s.point(own([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]), J[i * 4], J[i * 4 + 1], W[i * 4 + 1] / 255); to.set(v, i * 3); if (J[i * 4] === 9 && W[i * 4] > 230 && Math.hypot(...sub(v, grip)) > Math.hypot(...sub(tip, grip))) tip = v; }
+    const vao = gl.createVertexArray(), made = [], buffer = (kind, data) => { const b = gl.createBuffer(); made.push(b); gl.bindBuffer(kind, b); gl.bufferData(kind, data, gl.STATIC_DRAW); }; gl.bindVertexArray(vao);
+    ['POSITION', 'NORMAL', 'COLOR_0', 'JOINTS_0', 'WEIGHTS_0'].forEach((name, slot) => { const r = read(A[name]); buffer(gl.ARRAY_BUFFER, slot ? r.data : to); gl.enableVertexAttribArray(slot); if (slot === 3) gl.vertexAttribIPointer(slot, 4, gl.UNSIGNED_BYTE, 0, 0); else gl.vertexAttribPointer(slot, r.n, r.a.componentType, !!r.a.normalized, 0, 0); });
+    const r = read(m.indices), mat = doc.materials[m.material]; buffer(gl.ELEMENT_ARRAY_BUFFER, r.data); gl.bindVertexArray(null); triangles += r.a.count / 3;
+    return {vao, made, count: r.a.count, type: r.a.componentType, metal: mat.pbrMetallicRoughness.metallicFactor, glow: mat.emissiveFactor ? 1 : 0, dye: mat.name};
+  }));
+  const m = {parts, grip, tip, triangles, bytes: got.reduce((n, g) => n + g.bytes, 0), parent, clips, basis: skin.joints.map(j => doc.nodes[j].translation), size: s.size, stride: s.stride,
+    rest: s.joint.map((j, i) => parent[i] === undefined ? j : sub(j, s.joint[parent[i]])), inverse: s.joint.map(j => pose([0, 0, 0, 1], j.map(v => -v)))}; tinted(m, p); return m;
+}
+const tinted = (m, p) => { for (const q of m.parts) q.tint = p.colours[q.dye] ? dye(p.colours[q.dye]) : WHITE; };
+const wipe = () => { for (const g of mob) drop(g); mob.length = 0; crowd2(); card(null); mark = null; };
+const people = characterMenu($('menu'), {
+  say,
+  async show(p) {                                                       // null: nobody chosen yet
+    const n = ++asked; document.body.classList.add('menu'); $('strike').hidden = true; if (play.on) stop(); wipe(); Object.assign(me, {x: 0, z: 0, act: null, hold: false, speed: 0, turn: 0}); if (!person && !hero?.basis) { me.way = 0; cam.way = .35; cam.tip = .1; }
+    if (!p) { forget(hero); hero = null; person = null; blank(); say('Pick a place.'); return true; }
+    try { const m = await dress(p); if (n !== asked) { forget(m); return false; } forget(hero); hero = m; person = p; me.stats = commonerStats(p); me.hp = me.stats.hp; me.close = Math.max(.42, Math.min(.76, .42 + (p.body.height - .8) * .7)); me.tall = tall = p.body.height / .95; say(p.name || 'A commoner. Drag to turn them round.'); return true; } catch (e) { say('Could not put this character together: ' + e.message); return false; }
+  },
+  dye(p) { if (hero?.basis) tinted(hero, p); },
+  picture() { draw(); const c = gl.canvas, o = document.createElement('canvas'), h = c.height * .92, w = h * .8, mid = c.width * (1 - $('menu').offsetWidth / innerWidth) / 2; o.width = 96; o.height = 120; o.getContext('2d').drawImage(c, mid - w / 2, c.height * .04, w, h, 0, 0, 96, 120); return o.toDataURL('image/jpeg', .8); },
+  enter(p) { person = p; document.body.classList.remove('menu'); pick($('cast'), -1); me.stats = commonerStats(p); me.hp = me.stats.hp; me.air = FULL; me.act = null; cam.way = me.way + Math.PI; cam.tip = .36; say(`${p.name} enters the forest with bare hands. ${matchMedia('(pointer:coarse)').matches ? 'Stick to walk, drag to look.' : 'Click to play. G calls a goblin.'}`); },
+  others() { $('menu').hidden = true; document.body.classList.remove('menu'); choose(Math.max(0, cast.findIndex(c => c.file === 'hooble'))); },
+});
+const blank = () => { gl.clearColor(.80, .905, .965, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); };
+$('people').onclick = () => { if ($('sheet').hidden === false) sheet(false); people.open(); };
 async function choose(i) {
-  shown = i; pick($('cast'), i); say('Loading…');
+  shown = i; person = null; me.close = 0; $('strike').hidden = false; pick($('cast'), i); say('Loading…');
   try { const m = await load(cast[i].file); if (shown !== i) return forget(m); forget(hero); hero = m; me.act = null; me.hold = false; me.stats = cast[i].stats; me.hp = me.stats.hp; me.air = FULL; play.guard = null; me.tall = tall = tallOf(cast[i].recipe); const words = JSON.stringify(cast[i].recipe).length;
     say(`${cast[i].recipe.name}: ${words} characters of recipe, ${(m.bytes / 1e6).toFixed(1)} MB. ${matchMedia('(pointer:coarse)').matches ? 'Stick to walk, drag to look. Flick Swing or Block to choose a side.' : 'Click to play. The mouse looks around and picks the side, left button swings, right button blocks, F kicks, Shift dodges. G calls a goblin.'}`); if (!$('sheet').hidden) file(open);
   } catch (e) { say('Could not load this character: ' + e.message); }
@@ -377,8 +422,8 @@ async function choose(i) {
 let open = 0;
 async function file(i) {
   open = i; pick($('files'), i); const [, name, about] = FILES[i]; $('about').textContent = about;
-  if (!name) { $('text').textContent = JSON.stringify(cast[shown].recipe, null, 2); return; }
-  $('text').textContent = 'Loading…'; const goblin = cast[shown].recipe.kind === 'goblin' && name === 'character.py'; if (goblin) $('about').textContent = 'The goblin parts: every hat, nose, ear and boot is one function.';
+  if (!name) { $('text').textContent = JSON.stringify(person ? {...person, picture: undefined} : cast[shown].recipe, null, 2); return; }
+  $('text').textContent = 'Loading…'; const goblin = !person && cast[shown].recipe.kind === 'goblin' && name === 'character.py'; if (goblin) $('about').textContent = 'The goblin parts: every hat, nose, ear and boot is one function.';
   const r = await fetch(new URL('code/' + (goblin ? 'goblin.py' : name), base)); if (open === i) { $('text').textContent = r.ok ? await r.text() : 'This file could not be loaded.'; $('text').scrollTop = 0; }
 }
 const tab = (list, name, f) => { const b = document.createElement('button'); b.textContent = name; b.setAttribute('role', 'tab'); b.onclick = f; list.append(b); };
@@ -402,7 +447,7 @@ function pad(b, start, change, end) {                                  // a tap 
 }
 pad($('swing'), swing, side, release); pad($('block'), guard, guard, () => guard(null));
 $('strike').onclick = strike; $('kick').onclick = kick; $('dodge').onclick = dodge; $('away').onclick = shoo;
-addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (e.target.id === 'text' || e.ctrlKey || e.metaKey) return; if (k === 'alt') { free(true); e.preventDefault(); } if (k === 'escape') { $('sheet').hidden ? stop() : sheet(false); } if (!e.repeat && k === 'g') spawn(); if (!e.repeat && k === 'e') strike(); if (!e.repeat && k === 'f') kick(); if (!e.repeat && k === 'shift') dodge(); if (k === ' ' && e.target.tagName !== 'BUTTON') { jump(); e.preventDefault(); } if (/^(arrow|[wasd]$)/.test(k)) { keys.add(k); e.preventDefault(); } });
+addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (inMenu() || e.target.id === 'text' || e.ctrlKey || e.metaKey) return; if (k === 'alt') { free(true); e.preventDefault(); } if (k === 'escape') { $('sheet').hidden ? stop() : sheet(false); } if (!e.repeat && k === 'g') spawn(); if (!e.repeat && k === 'e') strike(); if (!e.repeat && k === 'f') kick(); if (!e.repeat && k === 'shift') dodge(); if (k === ' ' && e.target.tagName !== 'BUTTON') { jump(); e.preventDefault(); } if (/^(arrow|[wasd]$)/.test(k)) { keys.add(k); e.preventDefault(); } });
 addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys.delete(k); if (k === 'alt') { free(false); e.preventDefault(); } }); addEventListener('blur', () => { keys.clear(); free(false); guard(null); release(); });
 { const s = $('stick'), knob = s.firstElementChild, move = e => { const r = s.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const l = Math.max(1, Math.hypot(x, y)); stick.x = x / l; stick.y = y / l; knob.style.transform = `translate(${stick.x * 34}px,${stick.y * 34}px)`; }, end = () => { stick.x = stick.y = 0; knob.style.transform = ''; };
   s.onpointerdown = e => { s.setPointerCapture(e.pointerId); move(e); }; s.onpointermove = e => { if (s.hasPointerCapture(e.pointerId)) move(e); }; s.onpointerup = s.onpointercancel = end; }
@@ -412,9 +457,9 @@ addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys.delete(k); 
   const refused = e => { if (held() || !play.on) return; if (e && e.name) play.refused = `${e.name}: ${e.message}`; else play.refused ||= 'refused'; say('The browser did not lock the mouse. Click once more.'); };
   const lock = () => { try { const p = c.requestPointerLock(); if (p) p.catch(refused); } catch (e) { refused(e); } };
   c.addEventListener('touchstart', e => e.preventDefault(), {passive: false}); c.oncontextmenu = e => e.preventDefault();
-  c.onmousedown = e => { e.preventDefault(); const fresh = !play.on; if (!held()) lock(); if (fresh) { begin(); return; } if (e.button === 0) swing(); if (e.button === 2) guard(play.side); };
+  c.onmousedown = e => { e.preventDefault(); document.activeElement?.blur?.(); if (inMenu()) return; const fresh = !play.on; if (!held()) lock(); if (fresh) { begin(); return; } if (e.button === 0) swing(); if (e.button === 2) guard(play.side); };
   addEventListener('mouseup', e => { if (e.button === 0) release(); if (e.button === 2) guard(null); });
-  addEventListener('mousemove', e => { if (play.on && (held() || e.target === c)) turn(e.movementX, e.movementY); });
+  addEventListener('mousemove', e => { if (inMenu() && e.buttons && e.target === c) turn(e.movementX, 0, .01); if (play.on && (held() || e.target === c)) turn(e.movementX, e.movementY); });
   document.addEventListener('pointerlockchange', () => { if (held()) { had = true; play.refused = null; say('Mouse locked. Esc gives it back.'); } else if (had) { had = false; stop(); say('Click to play.'); } }); document.addEventListener('pointerlockerror', () => refused());
   c.onpointerdown = e => { if (e.pointerType === 'mouse') return; touch(); c.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; };
   c.onpointermove = e => { const a = down.get(e.pointerId); if (!a) return; if (down.size === 1) { turn(e.clientX - a[0], e.clientY - a[1], .007); } down.set(e.pointerId, [e.clientX, e.clientY]); if (down.size === 2) { const [p, q] = [...down.values()], d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (gap) zoom(gap / d); gap = d; } };
@@ -426,7 +471,7 @@ async function start() {
   programs(); floor = gl.createVertexArray(); gl.bindVertexArray(floor); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
   const r = await fetch(new URL('models/index.json', base)); if (!r.ok) return say('No characters yet. Run: python -m code_characters');
   const all = await r.json(); cast = all.filter(c => !c.wild); wild = all.filter(c => c.recipe.kind === 'goblin'); cast.forEach((c, i) => tab($('cast'), c.recipe.name, () => choose(i))); FILES.forEach((f, i) => tab($('files'), f[0], () => file(i)));
-  const want = new URLSearchParams(location.search).get('character'), first = Math.max(0, cast.findIndex(c => c.file === (want || 'hooble'))); requestAnimationFrame(step); await choose(first); wood = await load('forest').catch(() => null);
+  const want = new URLSearchParams(location.search).get('character'), first = Math.max(0, cast.findIndex(c => c.file === (want || 'hooble'))); requestAnimationFrame(step); if (want) await choose(first); else people.open(); wood = await load('forest').catch(() => null);
 }
-window.viewer = {kick, dodge, draw, hero: () => hero, advance, weapon, reach, swing, guard, turn, free, play, begin, stop, release, strike, card, effects, mark: () => mark, me, mob, spawn, shoo, cam, keys, stick, jump, choose, state: () => ({triangles: hero && hero.triangles, forest: !!wood})};
+window.viewer = {people, dress, person: () => person, kick, dodge, draw, hero: () => hero, advance, weapon, reach, swing, guard, turn, free, play, begin, stop, release, strike, card, effects, mark: () => mark, me, mob, spawn, shoo, cam, keys, stick, jump, choose, state: () => ({triangles: hero && hero.triangles, forest: !!wood})};
 start().catch(e => say('Something went wrong: ' + e.message));

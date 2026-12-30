@@ -5,7 +5,9 @@ import os
 import shutil
 from concurrent.futures import ProcessPoolExecutor
 
-from . import build, glb, names, recipe
+import numpy as np
+
+from . import build, glb, names, people, recipe, rig
 from .scenery import forest
 from .stats import stats
 
@@ -20,6 +22,16 @@ p.add_argument("--out", default="viewer/models")
 def one(job):
     name, r, path, detail = job
     return name, build(r, path, detail)
+
+
+def piece(job):
+    name, path = job
+    mesh = people.make(name)
+    clips = {}
+    if name == "body":                             # it brings the movements for all of them; the feet say where the floor is
+        both = [mesh, people.make("feet")]
+        clips = rig.clips(rig.GNOME, np.concatenate([m["T"] for m in both]).reshape(-1, 3), np.concatenate([m["B"] for m in both]).repeat(3))
+    return "people/" + name, glb.write(mesh, path, clips)
 
 
 def told(name, r):
@@ -39,9 +51,15 @@ def main(a):
         told("forest", glb.write(forest(), os.path.join(a.out, "forest.glb"), None))
         with open(os.path.join(a.out, "index.json"), "w") as f:
             json.dump([dict(file=n, recipe=r, stats=stats(r), **(dict(wild=True) if n in wild else {})) for n, r in todo.items()], f)
+        os.makedirs(os.path.join(a.out, "people"), exist_ok=True)
+        with ProcessPoolExecutor(a.jobs) as pool:
+            for done in pool.map(piece, [(n, os.path.join(a.out, "people", n + ".glb")) for n in people.pieces()]):
+                told(*done)
+        with open(os.path.join(a.out, "people", "index.json"), "w") as f:
+            json.dump(people.listing(), f)
         code = os.path.join(os.path.dirname(os.path.abspath(a.out)), "code")                     # the viewer shows the code beside the model
         os.makedirs(code, exist_ok=True)
-        for f in ("shapes.py", "character.py", "goblin.py", "rig.py"):
+        for f in ("shapes.py", "character.py", "goblin.py", "rig.py", "people.py"):
             shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), f), code)
 
 

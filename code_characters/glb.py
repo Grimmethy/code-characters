@@ -67,17 +67,18 @@ def write(mesh, path, clips=rig.CLIPS, size=SIZE):
     T, group, colour = mesh["T"], mesh["V"], mesh["C"]
     out = File()
     P, N = T.reshape(-1, 3), corner_normals(T, group)
-    if clips:
+    if clips is not None:
         first, second, share = rig.weights(P, np.repeat(mesh["B"], 3))
     linear = np.where(colour <= .04045, colour / 12.92, ((colour + .055) / 1.055) ** 2.4)
     kind = np.where(mesh["E"] > 0, 2, np.where(mesh["G"], 1, 0))
-    primitives, triangles, corners = [], 0, 0
-    for m in range(3):
-        pick = np.repeat(kind == m, 3)
+    primitives, triangles, corners, used = [], 0, 0, []
+    dyes = sorted(set(mesh["D"])) if "D" in mesh else [None]        # what each piece of cloth is dyed with: the material's name
+    for m, dye in ((m, d) for d in dyes for m in range(3)):
+        pick = np.repeat((kind == m) & (True if dye is None else mesh["D"] == dye), 3)
         if not pick.any():
             continue
         cols = [(P[pick] @ AXES.T * size).round(5), (N[pick] @ AXES.T).round(2), np.repeat(linear, 3, 0)[pick]]
-        if clips:
+        if clips is not None:
             cols += [np.stack([first, second, share], 1)[pick].round(2)]
         rows, index = np.unique(np.concatenate(cols, 1), axis=0, return_inverse=True)
         normal = rows[:, 3:6] / (np.linalg.norm(rows[:, 3:6], axis=1, keepdims=True) + 1e-9)
@@ -85,19 +86,20 @@ def write(mesh, path, clips=rig.CLIPS, size=SIZE):
         att = dict(POSITION=out.add(rows[:, :3].astype("float32"), "VEC3", 34962, bounds=True),
                    NORMAL=out.add(normal.astype("float32"), "VEC3", 34962),
                    COLOR_0=out.add((rgba * 65535 + .5).astype("uint16"), "VEC4", 34962, True))
-        if clips:
+        if clips is not None:
             a, b, w = rows[:, 9], rows[:, 10], (rows[:, 11] * 255 + .5).astype(int)
             b = np.where(w > 0, b, 0)
             zero = np.zeros(len(rows))
             att["JOINTS_0"] = out.add(np.stack([a, b, zero, zero], 1).astype("uint8"), "VEC4", 34962)
             att["WEIGHTS_0"] = out.add(np.stack([255 - w, w, zero, zero], 1).astype("uint8"), "VEC4", 34962, True)
         whole = "uint16" if len(rows) < 65535 else "uint32"
-        primitives.append(dict(attributes=att, indices=out.add(index.ravel().astype(whole), "SCALAR", 34963), material=m))
+        primitives.append(dict(attributes=att, indices=out.add(index.ravel().astype(whole), "SCALAR", 34963), material=m if dye is None else len(used)))
+        used.append((dye, *MATERIALS[m][1:]))
         triangles += len(index.ravel()) // 3
         corners += len(rows)
-    materials = [dict(name=n, pbrMetallicRoughness=dict(metallicFactor=a, roughnessFactor=b), **(dict(emissiveFactor=e) if e else {})) for n, a, b, e in MATERIALS]
+    materials = [dict(name=n, pbrMetallicRoughness=dict(metallicFactor=a, roughnessFactor=b), **(dict(emissiveFactor=e) if e else {})) for n, a, b, e in (used if "D" in mesh else MATERIALS)]
     doc = dict(asset=dict(version="2.0", generator="code-characters"), scene=0, materials=materials, meshes=[dict(name=mesh.get("name", "character"), primitives=primitives)])
-    if clips:
+    if clips is not None:
         nodes = []
         for n, (parent, p) in rig.BONES.items():
             step = np.asarray(p, float) - (rig.REST[parent] if parent else 0)
