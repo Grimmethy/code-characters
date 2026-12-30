@@ -6,7 +6,7 @@ import * as A from './arena.mjs';
 import {pack, unpack} from './carry.mjs';
 import {WEAPONS, twoHands, hold, after} from './shop.mjs';
 import * as H from './hut.mjs';
-import {KINDS, SLOW, pull, tired, spread, unsettle, might, scatter, bend, beside} from './aim.mjs';
+import {KINDS, SLOW, QUICK, lean, pull, tired, spread, unsettle, might, scatter, bend, beside} from './aim.mjs';
 const $ = id => document.getElementById(id), base = new URL(import.meta.url.replace(/v\/[0-9a-f]{10}\/[^/]*$/, '').replace(/[^/]*$/, ''));      // serve.py puts each version of the code under its own address; models stay where they are
 const gl = $('view').getContext('webgl2', {antialias: true, stencil: true, alpha: false});
 const say = t => { $('note').textContent = t; };
@@ -111,7 +111,7 @@ function bones(m, list, twist = 0) {                                   // list: 
   return out;
 }
 
-const me = {x: 0, z: 0, way: 0, speed: 0, idle: 0, run: 0, act: null, t: 0, fear: 0, turn: 0, hp: 1, air: 100, rest: 0, sway: 0, loads: {}}, cam = {way: .5, tip: .16, far: 2.9, x: 0, y: 0, z: 0, over: 0, near: 1, aim: 0}, play = {on: false, free: false, side: 'R', guard: null, pull: false}, keys = new Set(), stick = {x: 0, y: 0};
+const me = {x: 0, z: 0, way: 0, speed: 0, idle: 0, run: 0, act: null, t: 0, fear: 0, turn: 0, hp: 1, air: 100, rest: 0, sway: 0, loads: {}}, cam = {way: .5, tip: .16, far: 2.9, x: 0, y: 0, z: 0, over: 0, near: 1, aim: 0, low: 0}, play = {on: false, free: false, side: 'R', guard: null, pull: false, thumb: null}, keys = new Set(), stick = {x: 0, y: 0};
 const RUN = 27.2 / 40 / .66 * 1.0;                                     // metres a second at which the feet do not slide
 let hero, drawing = false, tall = 1;
 function wish() {
@@ -299,7 +299,7 @@ function banner(word, tint, from = me.from) {
 }
 function pop(g, n, high = g.tall) { const e = document.createElement('div'); e.className = 'pop'; e.textContent = n; $('tags').append(e); effects.push({pop: e, t: 0, x: g.x, z: g.z, y: (g.y || 0) + high * 1.15}); }
 function aiming(dt) {
-  const k = kind(), turned = dt ? Math.hypot(reach(cam.way - (me.sawWay ?? cam.way)), cam.tip - (me.sawTip ?? cam.tip)) / dt : 0; me.sawWay = cam.way; me.sawTip = cam.tip; cam.aim = ease(cam.aim, k && me.hold ? 1 : 0, 9, dt); play.over = null; if (!k || !dt) { $('sight').hidden = true; return; } const s_ = $('sight');
+  const k = kind(), turned = dt ? Math.hypot(reach(cam.way - (me.sawWay ?? cam.way)), cam.tip - (me.sawTip ?? cam.tip)) / dt : 0; me.sawWay = cam.way; me.sawTip = cam.tip; cam.aim = ease(cam.aim, k && me.hold ? 1 : 0, 9, dt); cam.low = ease(cam.low, k ? 1 : 0, 6, dt); play.over = null; if (!k || !dt) { $('sight').hidden = true; return; } const s_ = $('sight');
   me.sway = unsettle(k, me.sway, Math.hypot(me.vx || 0, me.vz || 0), turned, dt, me.stats);
   if (loading() && !me.act) { if (!(me.loads[me.stats.weapon] = Math.max(0, loading() - dt))) say(`The ${me.stats.weapon} is loaded.`); }
   if (play.pull && !me.act && !loading()) swing('R');
@@ -313,7 +313,7 @@ function fight(dt) {
     const len = hero.clips[me.act].length; carry(me, hero, dt); if (!me.stats.shot) sweep(me, hero, hut && hut.hp > 0 ? [...alive(), hut] : alive(), land); else if (!me.hold && !me.sent && me.t >= (['arrow', 'bolt'].includes(me.stats.shot) ? .3 : .42) * len) launch();
     if (isSwing(me) && !me.stats.shot && !me.said && me.t >= OVER * len) { me.said = true; banner(shout('miss'), [.55, .62, .70]); }
   }
-  aiming(dt);
+  aiming(dt); document.body.classList.toggle('ranged', !!kind());
   if (me.act === 'dodge' && me.slip) { const len = hero.clips.dodge.length, d = 1.15 * dt / (len * .7) * (me.t < len * .7 ? 1 : 0); me.x += me.slip[0] * d; me.z += me.slip[1] * d; }
   if (me.act === 'kick' && !me.kicked && me.t > .42 * hero.clips.kick.length) boot();
   [me.air, me.rest] = breathe(me.air, me.rest, dt, isBlock(me)); for (const g of mob) { [g.air, g.rest] = breathe(g.air, g.rest, dt, isBlock(g), 13); if (g.open) { g.open = Math.max(0, g.open - dt); g.speed = 0; } }
@@ -333,7 +333,7 @@ function fight(dt) {
   for (const g of mob) { if (g.flee) g.flee = Math.max(0, g.flee - dt); g.fear = ease(g.fear, g.hp > 0 && (g.scared || g.leaving || g.flee) ? 1 : 0, 9, dt); if (g.act === 'die' && g.t >= g.m.clips.die.length + 1.6) g.sink += dt * .35; }
   for (let i = mob.length; i--;) if (mob[i].sink > .55) { if (shown_ === mob[i]) card(null); drop(mob[i]); mob.splice(i, 1); }
   for (let i = effects.length; i--;) { const e = effects[i]; if ((e.t += dt) > 1.35) { if (e.tex) gl.deleteTexture(e.tex); if (e.pop) e.pop.remove(); effects.splice(i, 1); } }
-  $('potion').hidden = !me.potions; { const small = $('swing').lastChild, hint = me.stats.shot ? 'hold, drag' : '◂ ▴ ▸ hold'; if (small.textContent !== hint) small.textContent = hint; } $('swing').firstChild.data = me.stats.shot ? loading() ? 'Loading' : me.stats.shot === 'net' ? 'Throw' : 'Shoot' : me.stats.weapon === 'fists' ? 'Punch' : 'Swing'; armButton(); if (me.potions) $('potion').textContent = `Potion ×${me.potions}`; $('strike').disabled = !!me.act; $('swing').classList.toggle('busy', !!me.act && !me.hold && !isBlock(me)); $('block').classList.toggle('up', !!play.guard);
+  $('potion').hidden = !me.potions; { const small = $('swing').lastChild, hint = me.stats.shot ? 'hold, lean' : '◂ ▴ ▸ hold'; if (small.textContent !== hint) small.textContent = hint; } $('swing').firstChild.data = me.stats.shot ? loading() ? 'Loading' : me.stats.shot === 'net' ? 'Throw' : 'Shoot' : me.stats.weapon === 'fists' ? 'Punch' : 'Swing'; armButton(); if (me.potions) $('potion').textContent = `Potion ×${me.potions}`; $('strike').disabled = !!me.act; $('swing').classList.toggle('busy', !!me.act && !me.hold && !isBlock(me)); $('block').classList.toggle('up', !!play.guard);
 }
 let shown_ = null;
 function card(g) {
@@ -442,6 +442,7 @@ function step(now) {
 }
 function advance(dt) {                                                 // the whole world, dt seconds on
   const [x, y, l] = wish(), held = me.hp <= 0 || ['cast', 'dodge'].includes(me.act) ? 0 : me.act === 'kick' ? .6 : me.hold ? kind() ? .5 : .7 : isSwing(me) ? .3 : isBlock(me) ? .5 : loading() ? SLOW : 1, pace = l < .15 ? 0 : Math.max(.55, l) * held * (y > .3 ? .75 : 1) * (me.stats?.pace || 1);
+  if (play.thumb && kind() && me.hp > 0) { const [a, b] = lean(play.thumb[0], play.thumb[1]), v = QUICK * dt * (play.over ? .45 : 1); cam.way -= a * v; cam.tip = Math.max(-.12, Math.min(1.2, cam.tip + b * v * .55)); }
   if (l > .15 && me.hp > 0) begin(); if (play.back) { const d = reach(me.way + Math.PI - cam.way); cam.way += d * (1 - Math.exp(-12 * dt)); if (Math.abs(d) < .03) play.back = false; }
   let face = play.free || play.back ? me.way : cam.way + Math.PI, go = face; if (isSwing(me) && kind() && me.look !== undefined) face = me.hold ? me.look : me.way; else if ((isSwing(me) || me.act === 'kick') && me.aim && me.aim.hp > 0 && !play.free) face += Math.max(-.6, Math.min(.6, reach(bearing(me.aim) - face)));       // she leans into the one you mean
                                                     // you look where the camera looks, unless Alt is down
@@ -453,11 +454,11 @@ function advance(dt) {                                                 // the wh
   cam.y = ease(cam.y || 0, me.y || 0, 8, dt); cam.x = ease(cam.x, me.x, 10, dt); cam.z = ease(cam.z, me.z, 10, dt); cam.over = ease(cam.over, play.on && !play.free ? .85 : 0, 5, dt);
 }
 const FOV = k => .72 - .17 * k;                                        // aiming looks a little closer
-/** Where the camera is and where it looks. Aiming brings it nearer and lifts its gaze from your feet to the field. */
+/** Where the camera is and where it looks. A bow in hand lifts its gaze from your feet to the field; aiming only brings it nearer along the same line, so what you point at stays put. */
 function gaze(settle = false) {
-  const c = gl.canvas, wide = c.clientWidth / c.clientHeight || 1, k = cam.aim, above = !$('arena').hidden, sx = Math.cos(cam.way) * cam.over, sz = -Math.sin(cam.way) * cam.over, grown = Math.max(1, tall), high = (cam.y || 0) + (inMenu() ? .5 : .56 + .2 * cam.over) * grown, from = [cam.x, high, cam.z], far = cam.far * (1 - .22 * k) * Math.max(1, .8 / Math.sqrt(wide)) * (inMenu() ? grown : Math.sqrt(grown)), far_ = above ? map.options.size * 4.6 * Math.max(1, 1.5 / Math.sqrt(wide)) : far, tip = above ? .85 : cam.tip - .3 * k, to = above ? [0, 0, 0] : [cam.x + sx, high, cam.z + sz], want = [to[0] + Math.sin(cam.way) * Math.cos(tip) * far_, to[1] + Math.sin(tip) * far_, to[2] + Math.cos(cam.way) * Math.cos(tip) * far_];
+  const c = gl.canvas, wide = c.clientWidth / c.clientHeight || 1, k = cam.aim, above = !$('arena').hidden, sx = Math.cos(cam.way) * cam.over, sz = -Math.sin(cam.way) * cam.over, grown = Math.max(1, tall), high = (cam.y || 0) + (inMenu() ? .5 : .56 + .2 * cam.over) * grown, from = [cam.x, high, cam.z], far = cam.far * (1 - .22 * k) * Math.max(1, .8 / Math.sqrt(wide)) * (inMenu() ? grown : Math.sqrt(grown)), far_ = above ? map.options.size * 4.6 * Math.max(1, 1.5 / Math.sqrt(wide)) : far, tip = above ? .85 : cam.tip - .3 * cam.low, to = above ? [0, 0, 0] : [cam.x + sx, high, cam.z + sz], want = [to[0] + Math.sin(cam.way) * Math.cos(tip) * far_, to[1] + Math.sin(tip) * far_, to[2] + Math.cos(cam.way) * Math.cos(tip) * far_];
   if (settle) { const free_ = above ? 1 : A.clear(big, from, want), seen = free_ < 1 ? Math.max(.12, free_ - .06) : 1; cam.near = above ? 1 : seen < (cam.near) ? seen : ease(cam.near, seen, 5, 1 / 60); }      // step in front of a wall, not into it
-  const eye = [0, 1, 2].map(i => from[i] + (want[i] - from[i]) * cam.near); if (above) eye.splice(0, 3, ...want); const lift = Math.max(0, arena.ground(eye[0], eye[2]) + .1 - eye[1]); eye[1] += lift; to[1] += lift * k; return {eye, to, above, wide};
+  const eye = [0, 1, 2].map(i => from[i] + (want[i] - from[i]) * cam.near); if (above) eye.splice(0, 3, ...want); const lift = Math.max(0, arena.ground(eye[0], eye[2]) + .1 - eye[1]); eye[1] += lift; to[1] += lift * cam.low; return {eye, to, above, wide};
 }
 function draw() {
   if (!map) return;
@@ -513,7 +514,7 @@ let person = null, asked = 0;
 const piece = name => { if (!cupboard.has(name)) cupboard.set(name, parse('people/' + name).catch(e => { cupboard.delete(name); throw e; })); return cupboard.get(name); };
 /** One body out of loose pieces: every point of skin and cloth goes where the shape says. */
 async function dress(p) {
-  const names = pieces(p), got = await Promise.all(names.map(piece)), {doc, read} = got[0], skin = doc.skins[0], inv = read(skin.inverseBindMatrices).data, rest = skin.joints.map((_, i) => [-inv[i * 16 + 12], -inv[i * 16 + 13], -inv[i * 16 + 14]]), s = shape(p.body, rest), parent = [], clips = moves(doc, read);
+  const names = pieces(p), [frame, ...got] = await Promise.all(['body', ...names].map(piece)), {doc, read} = frame, skin = doc.skins[0], inv = read(skin.inverseBindMatrices).data, rest = skin.joints.map((_, i) => [-inv[i * 16 + 12], -inv[i * 16 + 13], -inv[i * 16 + 14]]), s = p.own ? {joint: rest, point: v => v, own: () => v => v, size: 1, stride: 1} : shape(p.body, rest), parent = [], clips = moves(doc, read);
   doc.nodes.forEach((n, i) => (n.children || []).forEach(c => { parent[c] = i; })); const grip = s.joint[9]; let tip = grip, triangles = 0;
   const parts = got.flatMap(({doc, read}, k) => doc.meshes[0].primitives.map(m => {
     const A = m.attributes, P = read(A.POSITION).data, J = read(A.JOINTS_0).data, W = read(A.WEIGHTS_0).data, own = s.own(names[k]), to = new Float32Array(P.length);
@@ -538,15 +539,9 @@ const game = {
     if (!p) { forget(hero); hero = null; person = null; blank(); say('Pick a place.'); return true; }
     try { const m = await dress(p); if (n !== asked) { forget(m); return false; } forget(hero); hero = m; person = p; me.stats = commonerStats(p); me.hp = me.stats.hp; ready_(p, m); me.tall = tall = p.body.height / .95; say(p.name || 'A commoner. Drag to turn them round.'); return true; } catch (e) { say('Could not put this character together: ' + e.message); return false; }
   },
-  /** A finished character that is yours alone: she comes as she is, with what she carries. */
-  async showOwn(c) {
-    game.show(null); const n = asked; say('Loading…');
-    try { const m = await load(c.file); if (n !== asked) { forget(m); return false; } hero = m; me.stats = c.stats; me.hp = c.stats.hp; me.slow = 1; me.close = 0; me.potions = 0; me.loads = {}; me.tall = tall = tallOf(c.recipe); say(`${c.recipe.name}. Drag to turn her round.`); return true; } catch (e) { say('Could not load this character: ' + e.message); return false; }
-  },
-  enterOwn(c) { document.body.classList.remove('menu'); me.hp = me.stats.hp; me.air = FULL; me.act = null; $('strike').hidden = false; rebuild(); cam.way = me.way + Math.PI; cam.tip = .36; say(`${c.recipe.name} is in the farmyard, with her ${c.stats.weapon.split(',')[0].toLowerCase()} and True Strike.`); },
   dye(p) { if (hero?.basis) tinted(hero, p); },
   picture() { draw(); const c = gl.canvas, o = document.createElement('canvas'), h = c.height * .92, w = h * .8, mid = c.width * (1 - $('menu').offsetWidth / innerWidth) / 2; o.width = 96; o.height = 120; o.getContext('2d').drawImage(c, mid - w / 2, c.height * .04, w, h, 0, 0, 96, 120); return o.toDataURL('image/jpeg', .8); },
-  enter(p) { person = p; document.body.classList.remove('menu'); me.stats = commonerStats(p); me.hp = me.stats.hp; me.air = FULL; me.act = null; rebuild(); for (const w of p.gear.weapons) piece('weapon-' + w).catch(() => {}); cam.way = me.way + Math.PI; cam.tip = .36; say(`${p.name} is in the farmyard, with ${me.stats.weapon === 'fists' ? 'bare hands' : `a ${me.stats.weapon}`}. The goblins live where the smoke is. ${matchMedia('(pointer:coarse)').matches ? 'Stick to walk, drag to look.' : 'Click to play. The mouse looks around and picks the side, left button swings, right button blocks, F kicks, Shift dodges, Space jumps, X changes weapon, Q drinks.'}`); },
+  enter(p) { person = p; document.body.classList.remove('menu'); me.stats = commonerStats(p); me.hp = me.stats.hp; me.air = FULL; me.act = null; rebuild(); for (const w of p.gear.weapons) piece('weapon-' + w).catch(() => {}); if (p.own) { $('strike').hidden = false; for (const n of ['', '.bare']) piece(`../${p.own}${n}`).catch(() => {}); } cam.way = me.way + Math.PI; cam.tip = .36; say(`${p.name} is in the farmyard, with ${me.stats.weapon === 'fists' ? 'bare hands' : `a ${me.stats.weapon}`}. The goblins live where the smoke is. ${matchMedia('(pointer:coarse)').matches ? 'Stick to walk, drag to look.' : 'Click to play. The mouse looks around and picks the side, left button swings, right button blocks, F kicks, Shift dodges, Space jumps, X changes weapon, Q drinks.'}`); },
 }, people = characterMenu($('menu'), game);
 function ready_(p, m, fresh = true) {                                                // how near you step for a blow, how fast you swing and how much it tires you
   me.stats = commonerStats(p); if (fresh) me.loads = {}; const long = me.stats.shot ? 0 : Math.hypot(...sub(m.tip, m.grip)); me.close = Math.max(.42, Math.min(.76, .42 + (p.body.height - .8) * .7)) + Math.max(0, long - .3) * .75; me.slow = me.stats.quick; if (fresh) me.potions = p.gear.potions;
@@ -554,9 +549,9 @@ function ready_(p, m, fresh = true) {                                           
 /** Take another of your weapons in hand, or your bare fists. It costs no breath, but not in the middle of a blow. */
 async function wield(id) {
   if (!person || !hero || inMenu() || me.hp <= 0 || (me.act && !me.hold && !isBlock(me)) || id === person.gear.weapon) return; const p = {...person, gear: hold(person.gear, id)}; if (p.gear.weapon !== id) return; const n = ++asked;
-  try { const m = await dress(p); if (n !== asked || me.hp <= 0) return forget(m); forget(hero); hero = m; person = p; me.hold = false; me.act = null; me.aim = null; me.idle = me.run = 0; ready_(p, m, false); people.held(id); say(id ? `${WEAPONS[id].name} in hand.` : 'Bare fists.'); } catch (e) { say('Could not get it out: ' + e.message); }
+  try { const m = await dress(p); if (n !== asked || me.hp <= 0) return forget(m); forget(hero); hero = m; person = p; me.hold = false; me.act = null; me.aim = null; me.idle = me.run = 0; ready_(p, m, false); people.held(id, p); say(id ? `${WEAPONS[id].name} in hand.` : p.own ? 'Tulip in hand.' : 'Bare fists.'); } catch (e) { say('Could not get it out: ' + e.message); }
 }
-const called = id => id ? WEAPONS[id].name : 'Fists';
+const called = id => id ? WEAPONS[id].name : person?.own ? 'Tulip' : 'Fists';
 function armButton() {
   const b = $('arm'), g = person?.gear; b.hidden = !g?.weapons.length; if (b.hidden) return; const t = `${called(g.weapon)} ⇄ ${called(after(g))}`; if (b.textContent !== t) { b.textContent = t; b.setAttribute('aria-label', `In hand: ${called(g.weapon)}. Change to ${called(after(g))}`); }
 }
@@ -576,16 +571,18 @@ const trail = {x: 0, y: 0, at: 0};
 function begin() { if (!play.on) { play.on = true; cam.tip = Math.max(cam.tip, .36); } }
 function stop() { play.on = play.free = play.back = false; keys.clear(); guard(null); release(); if (document.pointerLockElement) document.exitPointerLock(); }
 function turn(dx, dy, much = .0028) {
-  if (me.hold && kind()) much *= play.over && document.body.classList.contains('touch') ? .4 : .75;                      // finer while aiming; on a phone it slows down over a goblin, and that is all the help there is
+  if (me.hold && kind()) much *= .75;                      // finer while aiming
   cam.way -= dx * much; cam.tip = Math.max(-.12, Math.min(1.2, cam.tip + dy * much * .7)); if (play.free) return;
   const now = performance.now(), k = Math.exp(-(now - trail.at) / 160); trail.at = now; trail.x = trail.x * k + dx; trail.y = trail.y * k + dy; play.side = stored(play.side, trail.x, trail.y, 8);
 }
 const free = on => { if (on === play.free || !play.on) return; play.free = on; play.back = !on; };
+/** The ring under your thumb while you aim: where it landed, and how far it leans. */
+function thumb(at, e) { const t = $('thumb'); t.hidden = !at; if (!at) { play.thumb = null; return; } const x = e.clientX - at[0], y = e.clientY - at[1], k = Math.min(1, 58 / (Math.hypot(x, y) || 1)); play.thumb = [x, y]; t.style.left = at[0] + 'px'; t.style.top = at[1] + 'px'; t.firstChild.style.transform = `translate(${x * k}px,${y * k}px)`; }
 function pad(b, start, change, end, drag = () => false) {                                  // a tap uses the last side; a flick right, left or up picks one
   let at = null, begun = false, wait = 0; const go = from => { clearTimeout(wait); if (!begun) { begin(); start(from || play.side); begun = true; } };
-  b.onpointerdown = e => { b.setPointerCapture(e.pointerId); at = [e.clientX, e.clientY]; begun = false; if (drag()) go('R'); else wait = setTimeout(go, 130); };
-  b.onpointermove = e => { if (!at) return; if (drag()) { turn(e.clientX - at[0], e.clientY - at[1], .006); at = [e.clientX, e.clientY]; return; } const x = e.clientX - at[0], y = e.clientY - at[1]; if (Math.hypot(x, y) > 14) { const from = -y > Math.abs(x) ? 'H' : x < 0 ? 'L' : 'R'; play.side = from; begun ? change(from) : go(from); } };
-  b.onpointerup = b.onpointercancel = () => { if (!at) return; at = null; go(); end(); };
+  b.onpointerdown = e => { b.setPointerCapture(e.pointerId); at = [e.clientX, e.clientY]; begun = false; if (drag()) { go('R'); thumb(at, e); } else wait = setTimeout(go, 130); };
+  b.onpointermove = e => { if (!at) return; if (drag()) { thumb(at, e); return; } const x = e.clientX - at[0], y = e.clientY - at[1]; if (Math.hypot(x, y) > 14) { const from = -y > Math.abs(x) ? 'H' : x < 0 ? 'L' : 'R'; play.side = from; begun ? change(from) : go(from); } };
+  b.onpointerup = b.onpointercancel = () => { if (!at) return; at = null; if (b.id === 'swing') thumb(null); go(); end(); };
   b.onclick = e => { if (!e.detail) { begin(); start(play.side); setTimeout(end, drag() ? 1300 : 500); } };                              // pressed from the keyboard
 }
 pad($('swing'), swing, side, release, () => !!kind()); pad($('block'), guard, guard, () => guard(null));

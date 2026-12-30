@@ -42,6 +42,8 @@ def main(a):
     wild = {} if a.names else {f"goblin-{i}": dict(kind="goblin", name=f"Goblin {i}", seed=i) for i in range(1, a.goblins + 1)}
     todo.update(wild)
     jobs = [(n, r, os.path.join(a.out, n + ".glb"), a.detail * (.75 if n in wild else 1)) for n, r in todo.items()]
+    # whoever carries a tulip can put it away and hold something from the shop
+    jobs += [(n + ".bare", dict(r, weapon="none"), os.path.join(a.out, n + ".bare.glb"), a.detail) for n, r in todo.items() if r.get("weapon") == "tulip"]
     with ProcessPoolExecutor(a.jobs) as pool:
         for done in pool.map(one, jobs):
             told(*done)

@@ -100,7 +100,7 @@ To add a part, write one function in [`goblin.py`](code_characters/goblin.py) wi
 | Look, and turn | move the mouse | drag the picture |
 | Walk | W A S D or the arrow keys | the stick |
 | Swing | left button, hold for a heavy one | Swing, hold for a heavy one |
-| Shoot | hold the left button to draw, move the mouse to aim, let go | hold Shoot, drag the same thumb to aim, let go |
+| Shoot | hold the left button to draw, move the mouse to aim, let go | hold Shoot, lean the same thumb to turn (further is faster, the middle holds still), let go |
 | Guard | hold the right button | hold Block |
 | Choose the side | the way the mouse last went: right, left or up | the way you last dragged, or flick the button |
 | Look around without turning | hold Alt | |

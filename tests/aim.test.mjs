@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {KINDS, WIDE, WORST, pull, tired, spread, unsettle, might, scatter, bend, beside} from '../viewer/aim.mjs';
+import {KINDS, WIDE, WORST, pull, tired, spread, unsettle, might, scatter, bend, beside, lean, REST, FAR} from '../viewer/aim.mjs';
 import {WEAPONS} from '../viewer/shop.mjs';
 const plain = {dex: 10, str: 10}, bow = KINDS.shortbow, cross = KINDS['light crossbow'];
 
@@ -22,3 +22,7 @@ test('every shot falls inside the circle, and they spread all round it', () => {
 });
 test('bending a direction turns it by that angle', () => { const d = [.6, 0, .8], angle = (a, b) => Math.acos(Math.min(1, a.reduce((n, v, i) => n + v * b[i], 0))); for (const [a, u] of [[.05, 0], [0, .05], [-.03, .04]]) assert.ok(Math.abs(angle(d, bend(d, a, u)) - Math.hypot(a, u)) < .001); });
 test('how far along and how far beside', () => { const [a, b] = beside([0, 0, 0], [0, 0, 1], [.3, .4, 7]); assert.ok(Math.abs(a - 7) < 1e-9 && Math.abs(b - .5) < 1e-9); });
+test('the thumb: still in the middle, faster further out, never past full speed', () => {
+  assert.deepEqual(lean(0, 0), [0, 0]); assert.deepEqual(lean(REST, 0), [0, 0]); const v = [15, 25, 40, FAR].map(x => lean(x, 0)[0]); for (let i = 1; i < v.length; i++) assert.ok(v[i] > v[i - 1]);
+  assert.ok(v[0] < .06); assert.equal(v.at(-1), 1); assert.ok(Math.abs(Math.hypot(...lean(-300, 400)) - 1) < 1e-9); assert.ok(lean(-300, 400)[0] < 0);
+});

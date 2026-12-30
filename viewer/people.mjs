@@ -61,7 +61,9 @@ export function saved(store) { let got = null; try { got = JSON.parse(store.getI
 export const keep = (store, all) => store.setItem(KEY, JSON.stringify(all));
 const HOODS = ['hood', 'fur'], BANDS = ['leaves', 'circlet', 'headband'];             // a band goes round the hair, a hood over it
 /** The pieces that make this person, body first. */
-export function pieces(p) {                                               // what is covered is left out, so nothing pokes through
+export function pieces(p) {
+  if (p.own) { const g = p.gear; return [`../${p.own}${g.weapon ? '.bare' : ''}`, ...(g.weapon ? ['weapon-' + g.weapon] : []), ...(shielded(g) ? ['shield'] : [])]; }      // armour counts, but stays under her own clothes
+                                             // what is covered is left out, so nothing pokes through
   const w = {...p.wear}, dressed = STYLES[w.style], shod = ['shoes', 'boots'].includes(w.shoes), out = ['body', ...RACES[p.race].pieces.filter(n => !(shod && n === 'fur'))]; if (!shod) out.push('feet');
   if (w.hat && w.hair && (HOODS.includes(w.hat) || TALL.includes(w.hair)) && !BANDS.includes(w.hat)) w.hair = w.hair === 'mohawk' || CRESTS.includes(w.hair) ? '' : 'under';
   if (HOODS.includes(w.hat) && p.race === 'dragonborn') out.splice(out.indexOf('ears-frill'), 1);
@@ -71,8 +73,11 @@ export function pieces(p) {                                               // wha
   return [...out, ...Object.entries(w).filter(([, v]) => v).map(([s, v]) => `${s}-${v}`)];
 }
 export const mod = v => Math.floor((v - 10) / 2);
-/** A commoner has 10 in everything, plus what the race adds, plus what they bought. */
-export function stats(p) { const s = {str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10}; for (const k in RACES[p.race].up) s[k] += RACES[p.race].up[k]; return armed({...s, hp: 8 + mod(s.con)}, p.gear || none()); }
+/** Somebody finished who belongs to you: her own body and scores, and what she bought. Empty hands hold her tulip. */
+export const special = (c, gear) => ({own: c.file, scores: c.stats, name: c.recipe.name, gear: honest(gear), body: {height: .95 * (c.recipe.tall || 1)}, wear: {}, colours: {}});
+export function stats(p) {
+  if (p.own) { const {str, dex, con, int, wis, cha, hp, ac, sides, bonus, hit} = p.scores, a = armed({str, dex, con, int, wis, cha, hp}, p.gear); return {...a, ac: Math.max(a.ac, ac + (shielded(p.gear) ? 2 : 0)), ...(p.gear.weapon ? {} : {weapon: 'tulip', dice: 1, sides, bonus, hit, effort: 1, quick: 1})}; }
+  const s = {str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10}; for (const k in RACES[p.race].up) s[k] += RACES[p.race].up[k]; return armed({...s, hp: 8 + mod(s.con)}, p.gear || none()); }
 /** Hue, strength, brightness to the light the page multiplies with. */
 export function dye([h, s, l]) { s /= 100; l /= 100; const a = s * Math.min(l, 1 - l), f = n => { const k = (n + h / 30) % 12, c = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; }; return [f(0), f(8), f(4)]; }
 export const css = ([h, s, l]) => `hsl(${h} ${s}% ${l}%)`;
