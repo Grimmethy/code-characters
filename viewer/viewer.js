@@ -299,11 +299,11 @@ function banner(word, tint, from = me.from) {
 }
 function pop(g, n, high = g.tall) { const e = document.createElement('div'); e.className = 'pop'; e.textContent = n; $('tags').append(e); effects.push({pop: e, t: 0, x: g.x, z: g.z, y: (g.y || 0) + high * 1.15}); }
 function aiming(dt) {
-  const k = kind(), turned = dt ? Math.hypot(reach(cam.way - (me.sawWay ?? cam.way)), cam.tip - (me.sawTip ?? cam.tip)) / dt : 0; me.sawWay = cam.way; me.sawTip = cam.tip; cam.aim = ease(cam.aim, k && me.hold ? 1 : 0, 9, dt); play.over = null; if (!k || !dt) { $('sight').hidden = true; return; }
+  const k = kind(), turned = dt ? Math.hypot(reach(cam.way - (me.sawWay ?? cam.way)), cam.tip - (me.sawTip ?? cam.tip)) / dt : 0; me.sawWay = cam.way; me.sawTip = cam.tip; cam.aim = ease(cam.aim, k && me.hold ? 1 : 0, 9, dt); play.over = null; if (!k || !dt) { $('sight').hidden = true; return; } const s_ = $('sight');
   me.sway = unsettle(k, me.sway, Math.hypot(me.vx || 0, me.vz || 0), turned, dt, me.stats);
   if (loading() && !me.act) { if (!(me.loads[me.stats.weapon] = Math.max(0, loading() - dt))) say(`The ${me.stats.weapon} is loaded.`); }
   if (play.pull && !me.act && !loading()) swing('R');
-  $('sight').hidden = !me.hold; if (!me.hold) return; const worn = me.held > tired(k, me.stats); if (k.tire) me.rest = Math.max(me.rest, .5);
+  s_.hidden = !play.on || !!play.guard; if (!me.hold) { if (s_.dataset.look !== 'rest') s_.dataset.look = 'rest'; return; } const worn = me.held > tired(k, me.stats); if (k.tire) me.rest = Math.max(me.rest, .5);
   if (worn) { me.air = Math.max(0, me.air - 14 * dt); if (!me.air) { me.hold = play.pull = false; me.act = null; $('sight').hidden = true; say('Your arms give out. You lower the bow.'); return; } }
   const s = sights(), [h] = weapon(me, hero, [[me.act, me.t, 1]]), tight = spread(k, me.held, me.sway, me.stats); play.over = s.over; me.look = Math.atan2(s.at[0] - h[0], s.at[2] - h[2]);
   const size = Math.tan(tight) * Math.hypot(...sub(s.at, h)) / s.deep / Math.tan(FOV(cam.aim) / 2) * gl.canvas.clientHeight; $('sight').style.setProperty('--d', Math.max(7, size).toFixed(1) + 'px'); const look_ = worn ? 'tired' : pull(k, me.held) === 1 && me.sway < .012 ? 'steady' : ''; if ($('sight').dataset.look !== look_) $('sight').dataset.look = look_;
@@ -620,4 +620,7 @@ async function start() {
   const want = new URLSearchParams(location.search).get('character'), first = Math.max(0, cast.findIndex(c => c.file === (want || 'hooble'))); requestAnimationFrame(step); if (want) await choose(first); else people.open(); if (came) say(`${came} character${came > 1 ? 's' : ''} moved in.`); await placed;
 }
 window.viewer = {sights, loading, people, game, wield, hut: () => hut, smash, stock: () => stock, dress, person: () => person, kick, dodge, draw, hero: () => hero, advance, weapon, reach, swing, guard, turn, free, play, begin, stop, release, strike, card, effects, mark: () => mark, me, mob, spawn, shoo, shots, drink, cam, keys, stick, jump, choose, state: () => ({triangles: hero && hero.triangles, places: Object.keys(stock).length}), map: () => map, again, arena: () => arena, arenaPanel, settings};
+// The page can stay open for days on a phone. When you come back to it, look whether there is a newer game.
+{ const stamp = () => fetch(new URL('viewer.js', base), {method: 'HEAD', cache: 'no-store'}).then(r => r.ok ? r.headers.get('last-modified') : null).catch(() => null), mine = stamp();
+  document.addEventListener('visibilitychange', async () => { if (document.visibilityState !== 'visible') return; const [a, b] = [await mine, await stamp()]; if (a && b && a !== b) $('fresh').hidden = false; }); $('fresh').onclick = () => location.reload(); }
 start().catch(e => say('Something went wrong: ' + e.message));

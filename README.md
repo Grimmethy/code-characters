@@ -12,7 +12,7 @@ You need Python 3 and NumPy (`pip install -r requirements.txt`).
 
 ```bash
 python -m code_characters                      # builds every character
-python -m http.server 8000 -d viewer           # then open http://localhost:8000
+python serve.py 8000                            # then open http://localhost:8000
 ```
 
 In the viewer you can pick a character, run around an arena, fight goblins, look from every side, and read the code that made it. On a computer, click the scene to play. On a phone, hold it sideways and use the stick and the buttons.
