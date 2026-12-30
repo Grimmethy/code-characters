@@ -47,14 +47,14 @@ function programs() {
   `in vec3 n,c,w;uniform vec3 eye;uniform float metal,glow;uniform bool shade;out vec4 o;${LIGHT}${FOG}
    void main(){ if(shade){ o=vec4(.03,.07,.02,.38); return; } vec3 v=normalize(eye-w); vec3 r=glow>.5?c*1.9+.12:lit(c,normalize(n),v,metal); o=vec4(show(fog(r,distance(eye,w))),1.); }`);
   fx = program(`layout(location=0)in vec3 P;layout(location=1)in vec2 U;uniform mat4 view;out vec2 u;void main(){ u=U; gl_Position=view*vec4(P,1.); }`,
-  `in vec2 u;uniform sampler2D word;uniform vec3 tint;uniform float kind,grow,fade;uniform bool turned;out vec4 o;
+  `in vec2 u;uniform sampler2D word;uniform vec3 tint;uniform float kind,grow,fade,gone;uniform bool turned;out vec4 o;
    void main(){ if(kind>1.5){ float d=length(u); o=vec4(tint,fade*pow(max(0.,1.-d),2.)); return; }                    // a glow
     if(kind>.5){ float d=length(u),a=atan(u.y,u.x); float r=smoothstep(.06,.02,abs(d-.86))+smoothstep(.05,.02,abs(d-.66))*step(.2,fract(a*1.2732+grow))+step(.86,d)*step(d,1.)*step(abs(fract(a*.6366+.5)-.5),.05); o=vec4(tint,min(1.,r)*fade); return; }   // the mark on the ground
     float notch=.05*(1.-abs(u.y*2.-1.)); if(u.x>grow-notch*step(.97,grow)) discard;                                     // the banner
     float half_=mix(.04,.5,smoothstep(0.,.34,u.x)), e=half_-abs(u.y-.5); if(e<0.) discard;
     vec3 c=mix(tint*.45,tint,smoothstep(.035,.05,e)); float w=smoothstep(.34,.0,u.x); c=mix(c,vec3(1),w*.75);
     float a=mix(1.,.35+.65*step(.45,fract(u.y*7.+.3)),w)*smoothstep(0.,.12,u.x);
-    float s=(u.x-.24)/.72; if(s>0.&&s<1.){ vec4 t=texture(word,vec2(turned?1.-s:s,1.-u.y)); c=mix(c,t.rgb,t.a); } o=vec4(c,a*fade); }`);
+    float s=(u.x-.24)/.72; if(s>0.&&s<1.){ vec4 t=texture(word,vec2(turned?1.-s:s,1.-u.y)); c=mix(c,t.rgb,t.a); } o=vec4(c,a*fade*smoothstep(gone-.3,gone,u.x)); }`);
   strip = gl.createVertexArray(); gl.bindVertexArray(strip); strip.b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, strip.b); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 20, 12); gl.bindVertexArray(null);
   ground = program(`layout(location=0)in vec3 P;layout(location=1)in vec2 E;uniform mat4 view;out vec3 w;out vec2 e;void main(){ w=P; e=E; gl_Position=view*vec4(P,1.); }`,
   `in vec3 w;in vec2 e;uniform vec3 eye;out vec4 o;${LIGHT}${FOG} float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5); }
@@ -331,10 +331,10 @@ function arc(o, m, tint, word) {
   const long = run[N] || 1; o.arc = {arc, run: run.map(v => v / long), long, a, b, now: o.t, who: o, act: o.act, at: place(o), t: 0, tint, word, tex: word ? letters(word) : null, told: false, grow: 0}; effects.push(o.arc);
 }
 /** The blow has an answer: put it on the weapon's path. */
-function cry(o, word, tint, from) { const e = o.arc; if (!e || e.told || !effects.includes(e)) return banner(word, tint, from); if (e.tex) gl.deleteTexture(e.tex); Object.assign(e, {word, tint, tex: letters(word), told: true}); }
+function cry(o, word, tint, from) { const e = o.arc; if (!e || e.told || !effects.includes(e)) return banner(word, tint, from); if (e.tex) gl.deleteTexture(e.tex); Object.assign(e, {word, tint, tex: letters(word), told: true, t: 0}); }
 function follow(e, dt) {
   const o = e.who, on = o.arc === e && o.act === e.act; if (on) { e.now = o.t; e.at = place(o); } else e.now += dt;
-  const i = Math.max(0, Math.min(1, (e.now - e.a) / (e.b - e.a))) * (e.run.length - 1), k = Math.floor(i); e.grow = k >= e.run.length - 1 ? 1 : e.run[k] + (e.run[k + 1] - e.run[k]) * (i - k); if (e.grow === 1) e.t = Math.max(e.t + dt, e.word ? 0 : 1.05);
+  const i = Math.max(0, Math.min(1, (e.now - e.a) / (e.b - e.a))) * (e.run.length - 1), k = Math.floor(i); e.grow = k >= e.run.length - 1 ? 1 : e.run[k] + (e.run[k + 1] - e.run[k]) * (i - k); if (e.grow === 1) e.t += dt;
 }
 function pop(g, n, high = g.tall) { const e = document.createElement('div'); e.className = 'pop'; e.textContent = n; $('tags').append(e); effects.push({pop: e, t: 0, x: g.x, z: g.z, y: (g.y || 0) + high * 1.15}); }
 function aiming(dt) {
@@ -350,7 +350,7 @@ function aiming(dt) {
 function fight(dt) {
   if (isSwing(me)) {
     const len = hero.clips[me.act].length; carry(me, hero, dt); if (!me.stats.shot) sweep(me, hero, hut && hut.hp > 0 ? [...alive(), hut] : alive(), land); else if (!me.hold && !me.sent && me.t >= (['arrow', 'bolt'].includes(me.stats.shot) ? .3 : .42) * len) launch();
-    if (isSwing(me) && !me.stats.shot && !me.said && me.t >= OVER * len) { me.said = true; cry(me, shout('miss'), [.55, .62, .70]); }
+    if (isSwing(me) && !me.stats.shot && !me.said && me.t >= OVER * len) { me.said = true; if (me.arc?.word) me.arc.told = true; else cry(me, shout('miss'), [.55, .62, .70]); }
   }
   moods(dt); if (dt) me.mana = Math.min(MANA.full, (me.mana ?? MANA.full) + MANA.back * dt);
   aiming(dt); document.body.classList.toggle('ranged', !!kind());
@@ -406,17 +406,18 @@ function tags(view, W, H) {                                            // names 
   const near = hut && hut.hp > 0 && (far(hut) < 4 || hut.hp < hut.stats.hp && far(hut) < 9); if (!near) { if (hut?.tag) { hut.tag.remove(); hut.tag = null; } } else { if (!hut.tag) { hut.tag = document.createElement('div'); hut.tag.className = 'tag'; hut.tag.append('', document.createElement('i')); $('tags').append(hut.tag); } hut.tag.firstChild.data = `The hovel ${hut.hp}/${hut.stats.hp}`; hut.tag.style.setProperty('--hp', 100 * hut.hp / hut.stats.hp + '%'); put(hut.tag, hut.x, hut.y + 1.75, hut.z); }
   for (const e of effects) if (e.pop) { put(e.pop, e.x, e.y + e.t * .45, e.z); e.pop.style.opacity = Math.min(1, (1.35 - e.t) * 2); }
 }
-let plain = null;
+let plain = null; const AWAY = .9;                                     // seconds a banner takes to go, first the part that was drawn first, from the moment it is complete
+const leaves = t => t <= 0 ? 0 : .2 + 1.1 * t / AWAY;                 // how far along it is gone. The first bit is only a wisp, so skip it
 /** A ribbon along the weapon's path, turned to you all the way, so the word on it can be read. */
 function ribbon(e, eye, R, paint) {
   const P = e.arc.map(p => put(e.at, p)), N = P.length - 1, span = sub(P[Math.round(N * .9)], P[Math.round(N * .25)]), across = span[0] * R[0] + span[1] * R[1] + span[2] * R[2], turned = across < -.3 * Math.hypot(...span), half = Math.max(.07, Math.min(.19, e.long * .085)), list = [];
   for (let i = 0; i <= N; i++) { const T = sub(P[Math.min(N, i + 5)], P[Math.max(0, i - 5)]).map(v => turned ? -v : v), up = unit(cross(unit(sub(eye, P[i])), T)); list.push(...P[i].map((v, k) => v - up[k] * half), e.run[i], 0, ...P[i].map((v, k) => v + up[k] * half), e.run[i], 1); }
   if (!e.tex && !plain) { plain = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, plain); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); }
-  gl.bindTexture(gl.TEXTURE_2D, e.tex || plain); paint(list, 0, e.tint, e.grow, Math.min(1, (1.35 - e.t) / .35) * (e.word ? 1 : .55), turned);
+  gl.bindTexture(gl.TEXTURE_2D, e.tex || plain); paint(list, 0, e.tint, e.grow, e.word ? 1 : .55, turned, leaves(e.t / (e.word ? 1 : .4)));
 }
 function sparkle(view, eye, tip) {                                     // the glow and the banners
   gl.useProgram(fx.p); gl.uniformMatrix4fv(fx.at.view, false, view); gl.bindVertexArray(strip); gl.bindBuffer(gl.ARRAY_BUFFER, strip.b); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(fx.at.word, 0);
-  const paint = (list, kind, tint, grow, fade, turned = false) => { gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.STREAM_DRAW); gl.uniform1f(fx.at.kind, kind); gl.uniform3fv(fx.at.tint, tint); gl.uniform1f(fx.at.grow, grow); gl.uniform1f(fx.at.fade, fade); gl.uniform1i(fx.at.turned, turned ? 1 : 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, list.length / 5); };
+  const paint = (list, kind, tint, grow, fade, turned = false, gone = 0) => { gl.uniform1f(fx.at.gone, gone); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.STREAM_DRAW); gl.uniform1f(fx.at.kind, kind); gl.uniform3fv(fx.at.tint, tint); gl.uniform1f(fx.at.grow, grow); gl.uniform1f(fx.at.fade, fade); gl.uniform1i(fx.at.turned, turned ? 1 : 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, list.length / 5); };
   const quad = (c, a, b) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].flatMap(([u, v]) => [c[0] + a[0] * u + b[0] * v, c[1] + a[1] * u + b[1] * v, c[2] + a[2] * u + b[2] * v, u, v]);
   const right = [view[0], view[4], view[8]].map(v => v), R = unit(right), glow = me.point && knows() && me.hp > 0 && (me.sure && isSwing(me) || me.mana >= MANA.strike) ? .85 : 0;
   if (glow) { const look_ = unit(sub(eye, tip)), side = unit(cross([0, 1, 0], look_)), up = cross(look_, side), s = .42 + .04 * Math.sin(before / 90); paint(quad(tip, side.map(v => v * s), up.map(v => v * s)), 2, [1, .82, .30], 0, glow * .9); }
@@ -431,7 +432,7 @@ function sparkle(view, eye, tip) {                                     // the gl
       const at = r => [0, 1, 2].map(j => mid[j] + toEye[j] * push + R[j] * c * (.72 * k + r) + up[j] * h * (.57 * k + r)); list.push(...at(-half), f, 0, ...at(half), f, 1);
     }
     const turned = side < 0;
-    gl.bindTexture(gl.TEXTURE_2D, e.tex); paint(list, 0, e.tint, Math.min(1, e.t / .16), Math.min(1, (1.35 - e.t) / .35), turned);
+    gl.bindTexture(gl.TEXTURE_2D, e.tex); paint(list, 0, e.tint, Math.min(1, e.t / .16), 1, turned, leaves(e.t - .16));
   }
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.bindVertexArray(null);
 }
