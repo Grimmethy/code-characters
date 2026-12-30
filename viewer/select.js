@@ -5,7 +5,7 @@ const make = (tag, set = {}, ...kids) => { const e = Object.assign(document.crea
 const NAMES = {hair: 'Hair', beard: 'Beard', horns: 'Horns', top: 'Top', bottom: 'Bottoms', shoes: 'Shoes', belt: 'Belt', hat: 'Hat', style: 'Class style'}, HORNS = {swept: 'Swept back', curled: 'Curled', short: 'Short'};
 export function menu(root, game) {
   let all = saved(localStorage), at = -1, person = null, tab = 'Race', slot = 'style', colour = 'skin', words = {}, due = 0, sure = false, stall = 'Simple', fresh = true, mine = [], own = null;                     // mine: finished characters that belong to you alone; own: the one picked
-  fetch(new URL('models/people/index.json', import.meta.url)).then(r => r.json()).then(d => { for (const s in d.slots) words[s] = Object.fromEntries(d.slots[s]); }).catch(() => {});
+  fetch(new URL('models/people/index.json', import.meta.url), {cache: 'no-cache'}).then(r => r.json()).then(d => { for (const s in d.slots) words[s] = Object.fromEntries(d.slots[s]); }).catch(() => {});
   const word = (s, v) => !v ? (s === 'shoes' ? 'Barefoot' : 'None') : s === 'horns' ? HORNS[v] : words[s]?.[v] || v;
   const button = (text, go, set = {}) => make('button', {type: 'button', textContent: text, onclick: go, ...set});
   const change = () => { cancelAnimationFrame(due); due = requestAnimationFrame(() => game.show(person)); };                       // sliders move faster than a body can be made

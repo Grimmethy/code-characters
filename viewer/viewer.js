@@ -7,7 +7,7 @@ import {pack, unpack} from './carry.mjs';
 import {WEAPONS, twoHands, hold, after} from './shop.mjs';
 import * as H from './hut.mjs';
 import {KINDS, SLOW, pull, tired, spread, unsettle, might, scatter, bend, beside} from './aim.mjs';
-const $ = id => document.getElementById(id), base = new URL('.', import.meta.url);
+const $ = id => document.getElementById(id), base = new URL(import.meta.url.replace(/v\/[0-9a-f]{10}\/[^/]*$/, '').replace(/[^/]*$/, ''));      // serve.py puts each version of the code under its own address; models stay where they are
 const gl = $('view').getContext('webgl2', {antialias: true, stencil: true, alpha: false});
 const say = t => { $('note').textContent = t; };
 
@@ -65,7 +65,7 @@ function programs() {
 
 // ---- reading a .glb file
 async function parse(file) {
-  const got = await fetch(new URL('models/' + file + '.glb', base)); if (!got.ok) throw Error(`${file}.glb: ${got.status}`);
+  const got = await fetch(new URL('models/' + file + '.glb', base), {cache: 'no-cache'}); if (!got.ok) throw Error(`${file}.glb: ${got.status}`);
   const buf = await got.arrayBuffer(), size = new DataView(buf).getUint32(12, true), doc = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, size))), start = 28 + size;
   const kinds = {5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5121: Uint8Array}, wide = {SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16};
   const read = i => { const a = doc.accessors[i], v = doc.bufferViews[a.bufferView]; return {a, n: wide[a.type], data: new kinds[a.componentType](buf, start + v.byteOffset, a.count * wide[a.type])}; };
@@ -619,14 +619,15 @@ function along() {                                                    // your ch
 async function start() {
   const came = along();
   if (!gl) return say('This browser cannot show 3D pictures (it needs WebGL 2).');
-  programs(); const code = await fetch(new URL('arena.wasm', base)); if (!code.ok) return say('The arena could not be loaded.'); arena = await A.rules(await code.arrayBuffer()); build(settings());
+  programs(); const code = await fetch(new URL('arena.wasm', base), {cache: 'no-cache'}); if (!code.ok) return say('The arena could not be loaded.'); arena = await A.rules(await code.arrayBuffer()); build(settings());
   const placed = Promise.all(A.MODELS.map(async n => { const m = await load('places/' + n).catch(() => null); if (m) { stock[n] = m; furnish(); } }));
-  const r = await fetch(new URL('models/index.json', base)); if (!r.ok) return say('No characters yet. Run: python -m code_characters');
+  const r = await fetch(new URL('models/index.json', base), {cache: 'no-cache'}); if (!r.ok) return say('No characters yet. Run: python -m code_characters');
   const all = await r.json(); cast = all.filter(c => !c.wild); wild = all.filter(c => c.recipe.kind === 'goblin'); people.mine(all.filter(c => c.mine));
   const want = new URLSearchParams(location.search).get('character'), first = Math.max(0, cast.findIndex(c => c.file === (want || 'hooble'))); requestAnimationFrame(step); if (want) await choose(first); else people.open(); if (came) say(`${came} character${came > 1 ? 's' : ''} moved in.`); await placed;
 }
 window.viewer = {sights, loading, people, game, wield, hut: () => hut, smash, stock: () => stock, dress, person: () => person, kick, dodge, draw, hero: () => hero, advance, weapon, reach, swing, guard, turn, free, play, begin, stop, release, strike, card, effects, mark: () => mark, me, mob, spawn, shoo, shots, drink, cam, keys, stick, jump, choose, state: () => ({triangles: hero && hero.triangles, places: Object.keys(stock).length}), map: () => map, again, arena: () => arena, arenaPanel, settings};
 // The page can stay open for days on a phone. When you come back to it, look whether there is a newer game.
 { const stamp = () => fetch(new URL('viewer.js', base), {method: 'HEAD', cache: 'no-store'}).then(r => r.ok ? r.headers.get('last-modified') : null).catch(() => null), mine = stamp();
+  for (const page of ['index.html', './']) fetch(new URL(page, base), {cache: 'reload'}).catch(() => {});                             // so the icon on the home screen opens this version too
   document.addEventListener('visibilitychange', async () => { if (document.visibilityState !== 'visible') return; const [a, b] = [await mine, await stamp()]; if (a && b && a !== b) $('fresh').hidden = false; }); $('fresh').onclick = () => location.reload(); }
 start().catch(e => say('Something went wrong: ' + e.message));

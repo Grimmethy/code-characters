@@ -55,6 +55,18 @@ class Owned(unittest.TestCase):
         self.start('0.0.0.0')
         self.assertEqual(self.get('models/hers.glb', 'me-login')[0], 404)
 
+    def test_every_version_of_the_code_has_its_own_address(self):
+        (self.root / 'index.html').write_text('<script src="viewer.js"></script>')
+        (self.root / 'viewer.js').write_text('one')
+        first = self.get('index.html?new')[1]
+        self.assertEqual(first, self.get('')[1])
+        link = first.decode().split('"')[1]
+        self.assertRegex(link, r'^v/[0-9a-f]{10}/viewer.js$')
+        self.assertEqual(self.get(link)[1], b'one')
+        (self.root / 'viewer.js').write_text('two')
+        self.assertNotEqual(first, self.get('index.html')[1])
+        self.assertEqual(self.get(link.replace('viewer.js', 'models/hers.glb'))[0], 404)
+
     def test_a_broken_list_is_an_error(self):
         (self.root / 'owned.json').write_text('{')
         with self.assertRaises(ValueError):
