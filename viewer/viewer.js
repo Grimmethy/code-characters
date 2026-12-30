@@ -1,9 +1,10 @@
 // Shows a character made by code_characters and lets you drive it. No libraries: it reads the .glb files itself.
-import {attack, shout, words, mod, sweet, power, force, touches, guarded, facing, stored, sight, breathe, parried, FULL, COST, OPEN, ROUND, WIND, HIT, OVER} from './rules.mjs';
+import {attack, die, shout, words, mod, sweet, power, force, touches, guarded, facing, stored, sight, breathe, parried, FULL, COST, OPEN, ROUND, WIND, HIT, OVER} from './rules.mjs';
 import {shape, pieces, dye, stats as commonerStats} from './people.mjs';
 import {menu as characterMenu} from './select.js';
 import * as A from './arena.mjs';
 import {pack, unpack} from './carry.mjs';
+import {WEAPONS, twoHands} from './shop.mjs';
 const $ = id => document.getElementById(id), base = new URL('.', import.meta.url);
 const gl = $('view').getContext('webgl2', {antialias: true, stencil: true, alpha: false});
 const say = t => { $('note').textContent = t; };
@@ -119,14 +120,14 @@ function wish() {
 // ---- goblins: they come out of the hovel, gather round you, hop about, and scatter when you charge at them
 const mob = [], models = new Map(), tallOf = r => r.tall || (r.kind === 'goblin' ? .82 : 1), chance = (a, b) => a + Math.random() * (b - a);
 let wild = [], coming = 0;
-const crowd = () => { const n = mob.filter(g => !g.leaving && g.hp > 0).length; $('away').hidden = !n; say(n ? `${n} goblin${n > 1 ? 's' : ''} about.` : 'All quiet again.'); };
+const crowd = () => { const n = mob.filter(g => !g.leaving && g.hp > 0).length; say(n ? `${n} goblin${n > 1 ? 's' : ''} about.` : 'All quiet again.'); };
 async function spawn(sent = true) {                                   // sent: this one comes straight for you. The others stay near the hovel until they see you
   if (inMenu() || !map) return;
   if (!wild.length) return say('There are no goblins built yet.');
   const who = wild[Math.floor(Math.random() * wild.length)]; coming++; if (!models.has(who.file)) models.set(who.file, load(who.file));
   try {
     const m = await models.get(who.file), [hx, hz] = map.den, [dx, dz] = map.door, x = hx + (dx - hx) * .45, z = hz + (dz - hz) * .45; if (inMenu()) return;
-    mob.push({m, tall: tallOf(who.recipe), x, z, y: arena.ground(x, z), way: Math.atan2(dx - hx, dz - hz), through: 'out', hunts: sent === true, sent: sent === true, speed: .6, idle: chance(0, 2), run: chance(0, .6), act: null, t: 0, fear: 0, sink: 0, name: who.recipe.name, stats: who.stats, hp: who.stats.hp, wait: 0, goal: null, rage: chance(2.5, 6), nerve: chance(.7, 1.3), air: FULL, rest: 0, open: 0, slow: .5}); if (sent) say(`${who.recipe.name} comes out of the hovel.`); crowd2();         // slow: goblins swing slowly enough for you to answer
+    mob.push({m, tall: tallOf(who.recipe), x, z, y: arena.ground(x, z), way: Math.atan2(dx - hx, dz - hz), through: 'out', hunts: sent === true, sent: sent === true, speed: .6, idle: chance(0, 2), run: chance(0, .6), act: null, t: 0, fear: 0, sink: 0, name: who.recipe.name, stats: who.stats, hp: who.stats.hp, wait: 0, goal: null, rage: chance(2.5, 6), nerve: chance(.7, 1.3), air: FULL, rest: 0, open: 0, slow: .5}); if (sent) say(`${who.recipe.name} comes out of the hovel.`);         // slow: goblins swing slowly enough for you to answer
   } catch (e) { models.delete(who.file); say('That goblin got lost: ' + e.message); } finally { coming--; }
 }
 const shoo = () => { for (const g of mob) if (g.hp > 0) { g.leaving = true; g.goal = null; } crowd(); };
@@ -153,8 +154,9 @@ const CLIP = {R: '', L: 'L', H: 'H'}, ready = (o, from) => { act(o, 'attack' + C
 const loose = (o, d, reach_) => { o.hold = false; o.rush = [o.vx || 0, o.vz || 0]; o.step = Math.max(0, Math.min(reach_, d - (o.close || .76))); };       // let go, with a step towards somebody d away
 /** Start a swing from 'R'ight, 'L'eft or overhead ('H'): the way the mouse last went. It waits wound up until let go: the longer, the harder. */
 function swing(from = play.side) {
-  if (!hero || (me.act && !isBlock(me))) return false; if (me.air < COST.swing) return puffed('swing'); tire(me, COST.swing); ready(me, from); me.said = false;
-  me.aim = nearest(AIM, g => far(g) + off(g)); if (me.aim && off(me.aim) > .9) me.aim = null;
+  if (!hero || (me.act && !isBlock(me))) return false; const s = me.stats, cost = COST.swing * (s.effort || 1); if (me.air < cost) return puffed(s.shot ? 'shoot' : 'swing'); tire(me, cost); ready(me, from); me.said = me.sent = false;
+  if (s.shot) { me.aim = alive().filter(g => far(g) < s.far && off(g) < .45 && A.clear(big, [me.x, me.y + .6, me.z], [g.x, g.y + .5, g.z]) === 1).sort((a, b) => off(a) + far(a) * .02 - off(b) - far(b) * .02)[0] || null; return true; }
+  me.aim = nearest(AIM + Math.max(0, me.close - .76), g => far(g) + off(g)); if (me.aim && off(me.aim) > .9) me.aim = null;
   for (const g of alive()) if (!g.scared && !g.flee && (!g.act || g.act === 'jump') && far(g) < 2.2 && (g === me.aim || off(g) < .9)) notice(g);
   return true;
 }
@@ -176,7 +178,7 @@ function kick() {
 function boot() {
   me.kicked = true; const g = nearest(1.12, g => far(g) + off(g)); if (!g || off(g) > .7) return banner(shout('miss'), [.55, .62, .70], 'H');
   const a = bearing(g), opened = isBlock(g); g.hp = Math.max(0, g.hp - 1); pop(g, 1); shove(g, a, .32); g.plan = null; g.hold = false; g.goal = null; g.way = a + Math.PI; g.speed = 0; if (opened) g.open = OPEN;
-  banner(shout('kick'), [.45, .30, .62], 'H'); say(opened ? `You kick ${g.name}'s guard open. Quick, swing: you roll two dice.` : `You kick ${g.name} back.`); if (g.hp) act(g, 'hurt'); else { act(g, 'die'); g.sink = 0; crowd2(); }
+  banner(shout('kick'), [.45, .30, .62], 'H'); say(opened ? `You kick ${g.name}'s guard open. Quick, swing: you roll two dice.` : `You kick ${g.name} back.`); if (g.hp) act(g, 'hurt'); else { act(g, 'die'); g.sink = 0; }
 }
 /** A goblin sees the swing coming. Quick ones react sooner, wise ones read the side better. */
 function notice(g) {
@@ -189,7 +191,7 @@ function side(from) {
   if (!me.hold || from === me.from) return; act(me, from === 'R' ? 'attack' : 'attack' + from); me.from = from; me.was = 0;
   for (const g of alive()) if (g.plan) { g.plan = null; notice(g); }
 }
-function release() { if (!me.hold) return; me.power = power(me.held); tire(me, COST.heavy * me.power); loose(me, me.aim ? far(me.aim) : .86, .9); }
+function release() { if (!me.hold) return; me.power = power(me.held); tire(me, COST.heavy * me.power); loose(me, me.aim ? far(me.aim) : .86, .9); if (me.stats.shot) me.step = 0; }
 const put = (m, v) => [0, 1, 2].map(i => m[i] * v[0] + m[4 + i] * v[1] + m[8 + i] * v[2] + m[12 + i]);
 const place = o => { const a = (o.way + (o.turn || 0)) / 2; return pose([0, Math.sin(a), 0, Math.cos(a)], [o.x, (o.y || 0) - (o.sink || 0), o.z]); };
 function weapon(o, m, list) {                                          // from the hand to the end of what it holds, where it is in the world
@@ -218,23 +220,40 @@ function suffer(g, u) {
 const shove = (g, a, by) => { g.px = Math.sin(a) * by * 6; g.pz = Math.cos(a) * by * 6; };
 function strike() {
   if (!hero || me.act) return; const g = nearest(9.1, g => far(g) + off(g) * 4); act(me, 'cast');                                                                // 30 feet
-  if (!g) return say('True Strike: nobody to point at. Call a goblin first.');
+  if (!g) return say('True Strike: nobody to point at. ');
   mark = {who: g, left: ROUND + 1}; say(`True Strike on ${g.name}: your next swing at them rolls two dice and keeps the better one.`);
 }
-function land(g, u) {
-  const by = me.stats, a = bearing(g), first = !me.said; me.said = true;
-  if (isBlock(g) && g.t > .1 && g.t < .92 && guarded(g.act.slice(5), me.from, reach(a + Math.PI - g.way))) {
+// ---- arrows, bolts, stones and nets
+const shots = Object.assign([], {models: {}}), DROP = 3;
+function launch() {
+  const s = me.stats, [h, e] = weapon(me, hero, [[me.act, me.t, 1]]), from = s.shot === 'bolt' ? e : h, g = me.aim && me.aim.hp > 0 ? me.aim : null, v = s.shot === 'net' ? 9 : 17; me.sent = true;
+  let to = [from[0] + Math.sin(me.way) * s.far * .6, from[1] - .3, from[2] + Math.cos(me.way) * s.far * .6]; if (g) { const t = Math.hypot(g.x - from[0], g.z - from[2]) / v; to = [g.x + (g.vx || 0) * t, g.y + g.tall * .55, g.z + (g.vz || 0) * t]; }
+  const d = to.map((q, i) => q - from[i]), t = Math.max(.03, Math.hypot(d[0], d[2]) / v); shots.push({kind: s.shot, at: from, v: [d[0] / t, d[1] / t + DROP * t / 2, d[2] / t], t: 0, left: s.far, power: me.power, stuck: 0});
+}
+function fly(dt) {
+  for (let i = shots.length; i--;) {
+    const s = shots[i]; if (s.stuck) { if ((s.stuck -= dt) <= 0) shots.splice(i, 1); continue; }
+    const from = s.at, to = from.map((q, k) => q + s.v[k] * dt), wall = A.clear(big, from, to); if (wall < 1) for (let k = 0; k < 3; k++) to[k] = from[k] + (to[k] - from[k]) * wall;
+    const hit = alive().find(g => touches([from[0], from[1] - g.y, from[2]], [to[0], to[1] - g.y, to[2]], g, s.kind === 'net' ? .3 : .06)); s.at = to; s.v[1] -= DROP * dt; s.left -= Math.hypot(to[0] - from[0], to[2] - from[2]);
+    if (hit) { shots.splice(i, 1); if (s.kind === 'net') snare(hit); else land(hit, HIT, s); } else if (wall < 1 || to[1] < arena.ground(to[0], to[2]) + .02) s.stuck = 4; else if (s.left < 0) s.v[1] -= 30 * dt;          // spent: it falls
+  }
+}
+const aimed = s => { const [x, y, z] = s.v, a = Math.atan2(x, z) / 2, b = Math.atan2(y, Math.hypot(x, z)) / 2; return mul(pose([0, Math.sin(a), 0, Math.cos(a)], s.at), pose([-Math.sin(b), 0, 0, Math.cos(b)], [0, 0, 0])); };
+function snare(g) { g.open = 4; g.plan = null; g.hold = false; g.goal = null; g.hunts = true; act(g, 'hurt'); banner('Tangled!', [.45, .30, .62], 'H'); say(`${g.name} is caught in the net. Your next hit rolls two dice.`); }
+/** Your blow, or what you shot, has reached a goblin. */
+function land(g, u, shot = null) {
+  const by = me.stats, a = shot ? Math.atan2(shot.v[0], shot.v[2]) : bearing(g), first = !!shot || !me.said; me.said = true; g.hunts = true;
+  if (!shot && isBlock(g) && g.t > .1 && g.t < .92 && guarded(g.act.slice(5), me.from, reach(a + Math.PI - g.way))) {
     shove(g, a, .10 + .15 * me.power); tire(g, COST.goblinBlock + COST.goblinHeavy * me.power, 1.5); tire(me, COST.stopped); g.t = Math.min(g.t, .5); if (first) banner(shout('blocked'), [.25, .42, .62]);
     say(`${g.name} blocks ${me.from === 'H' ? 'overhead' : `on ${me.from === 'R' ? 'your right' : 'your left'}`}. Try another side.`); act(me, 'hurt'); return;                   // it bounces off, and so do you
   }
-  const sure = !!mark && mark.who === g, closing = (me.rush[0] - (g.vx || 0)) * Math.sin(a) + (me.rush[1] - (g.vz || 0)) * Math.cos(a), f = force(me.power, sweet(u), closing), r = attack(by, g.stats, {advantage: sure || g.open > 0, force: f}); if (sure) mark = null; const wide = g.open > 0; g.open = 0;
+  const sure = !!mark && mark.who === g, closing = shot ? 0 : (me.rush[0] - (g.vx || 0)) * Math.sin(a) + (me.rush[1] - (g.vz || 0)) * Math.cos(a), hard = shot ? shot.power : me.power, f = force(hard, sweet(u), closing), r = attack(by, g.stats, {advantage: sure || g.open > 0, force: f}); if (sure) mark = null; const wide = g.open > 0; g.open = 0;
   if (first) banner(shout(r.crit ? 'crit' : !r.clean ? 'glancing' : g.stats.metal ? 'metal' : 'clean'), r.crit ? [.93, .55, .05] : !r.clean ? [.58, .46, .34] : sure ? [.78, .50, .04] : [.80, .16, .08]);
   say(`${g.name}: ${words(r, by, g.stats, sure ? 'True Strike' : wide ? 'Wide open' : '')}${r.clean && Math.abs(f - 1) > .12 ? ` Force ×${f.toFixed(1)}.` : ''}`);
-  g.hp = Math.max(0, g.hp - r.damage); pop(g, r.damage); shove(g, a, (r.clean ? .22 + .25 * me.power : .08) * Math.max(.7, f)); g.way = a + Math.PI; g.speed = 0; g.goal = null; g.plan = null; g.hold = false;
-  if (g.hp) { act(g, 'hurt'); if (r.clean) g.flee = 5; } else { act(g, 'die'); g.sink = 0; crowd2(); }
+  g.hp = Math.max(0, g.hp - r.damage); pop(g, r.damage); shove(g, a, (r.clean ? .22 + .25 * hard : .08) * Math.max(.7, f)); g.way = a + Math.PI; g.speed = 0; g.goal = null; g.plan = null; g.hold = false;
+  if (g.hp) { act(g, 'hurt'); if (r.clean) g.flee = 5; } else { act(g, 'die'); g.sink = 0; }
 }
 const drop = g => { for (const e of [g.tag, g.warn]) if (e) e.remove(); };
-const crowd2 = () => { $('away').hidden = !alive().length; };
 function banner(word, tint, from = me.from) {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 190; const x = c.getContext('2d'), n = word.length; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
   x.font = 'italic 900 170px "Arial Black",Impact,system-ui,sans-serif'; const wide = [...word].map(l => x.measureText(l).width + 14), all = wide.reduce((a, b) => a + b), k = Math.min(1, 960 / all), gap = Math.min(40, (960 - all * k) / n); let at = 512 - (all * k + gap * (n - 1)) / 2;
@@ -245,15 +264,15 @@ function banner(word, tint, from = me.from) {
 function pop(g, n, high = g.tall) { const e = document.createElement('div'); e.className = 'pop'; e.textContent = n; $('tags').append(e); effects.push({pop: e, t: 0, x: g.x, z: g.z, y: (g.y || 0) + high * 1.15}); }
 function fight(dt) {
   if (isSwing(me)) {
-    const len = hero.clips[me.act].length; carry(me, hero, dt); sweep(me, hero, alive(), land);
-    if (isSwing(me) && !me.said && me.t >= OVER * len) { me.said = true; banner(shout('miss'), [.55, .62, .70]); }
+    const len = hero.clips[me.act].length; carry(me, hero, dt); if (!me.stats.shot) sweep(me, hero, alive(), land); else if (!me.hold && !me.sent && me.t >= (['arrow', 'bolt'].includes(me.stats.shot) ? .3 : .42) * len) launch();
+    if (isSwing(me) && !me.stats.shot && !me.said && me.t >= OVER * len) { me.said = true; banner(shout('miss'), [.55, .62, .70]); }
   }
   if (me.act === 'dodge' && me.slip) { const len = hero.clips.dodge.length, d = 1.15 * dt / (len * .7) * (me.t < len * .7 ? 1 : 0); me.x += me.slip[0] * d; me.z += me.slip[1] * d; }
   if (me.act === 'kick' && !me.kicked && me.t > .42 * hero.clips.kick.length) boot();
   [me.air, me.rest] = breathe(me.air, me.rest, dt, isBlock(me)); for (const g of mob) { [g.air, g.rest] = breathe(g.air, g.rest, dt, isBlock(g), 13); if (g.open) { g.open = Math.max(0, g.open - dt); g.speed = 0; } }
   if (!me.act && play.guard) guard(play.guard);
   if (isBlock(me)) me.t = play.guard ? Math.min(me.t, .5) : Math.max(me.t, .88);
-  if (me.hp <= 0 && me.act === 'die' && me.t > hero.clips.die.length + 1.8) { me.hp = me.stats.hp; me.air = FULL; act(me, 'jump'); for (const g of mob) g.rage = chance(4, 8); Object.assign(me, {x: 0, z: 0, y: 0, ox: 0, oz: 0}); for (const g of mob) g.hunts = g.sent; say('You wake up in the farmyard.'); }
+  if (me.hp <= 0 && me.act === 'die' && me.t > hero.clips.die.length + 1.8) { me.hp = me.stats.hp; me.air = FULL; act(me, 'jump'); for (const g of mob) g.rage = chance(4, 8); Object.assign(me, {x: 0, z: 0, y: 0, ox: 0, oz: 0}); me.potions = person?.gear.potions || 0; for (const g of mob) g.hunts = g.sent; say('You wake up in the farmyard.'); }
   for (const g of alive()) if (isSwing(g)) { carry(g, g.m, dt); sweep(g, g.m, me.hp > 0 ? [me] : [], (_, u) => suffer(g, u)); }
   for (const g of [me, ...mob]) if (g.px || g.pz) { g.x += g.px * dt; g.z += g.pz * dt; const k = Math.exp(-6 * dt); g.px *= k; g.pz *= k; }
   for (const g of mob) {
@@ -261,13 +280,13 @@ function fight(dt) {
     if (isBlock(g) && isSwing(me) && far(g) < 2.4) g.t = Math.min(g.t, .5);                                             // the guard stays up while the swing hangs there
   }
   $('life').style.setProperty('--hp', 100 * me.hp / me.stats.hp + '%'); $('life').firstChild.data = `${me.hp}/${me.stats.hp}`; $('life').style.setProperty('--air', me.air + '%'); $('life').classList.toggle('puffed', me.air < COST.swing); $('life').hidden = !play.on && !mob.length;
-  compass($('aim'), play.guard || (me.hold ? me.from : play.side), play.guard ? 'guard' : me.hold ? 'swing' : ''); $('aim').hidden = !play.on || !$('sheet').hidden;
+  compass($('aim'), play.guard || (me.hold ? me.from : play.side), play.guard ? 'guard' : me.hold ? 'swing' : ''); $('aim').hidden = !play.on;
   $('swing').style.setProperty('--p', me.hold ? power(me.held) * 100 + '%' : '0%');
   if (mark && ((mark.left -= dt) < 0 || mark.who.hp <= 0 || mark.who.leaving)) { if (mark.left < 0) say('True Strike has worn off.'); mark = null; }
   for (const g of mob) { if (g.flee) g.flee = Math.max(0, g.flee - dt); g.fear = ease(g.fear, g.hp > 0 && (g.scared || g.leaving || g.flee) ? 1 : 0, 9, dt); if (g.act === 'die' && g.t >= g.m.clips.die.length + 1.6) g.sink += dt * .35; }
   for (let i = mob.length; i--;) if (mob[i].sink > .55) { if (shown_ === mob[i]) card(null); drop(mob[i]); mob.splice(i, 1); }
   for (let i = effects.length; i--;) { const e = effects[i]; if ((e.t += dt) > 1.35) { if (e.tex) gl.deleteTexture(e.tex); if (e.pop) e.pop.remove(); effects.splice(i, 1); } }
-  $('strike').disabled = !!me.act; $('swing').classList.toggle('busy', !!me.act && !me.hold && !isBlock(me)); $('block').classList.toggle('up', !!play.guard);
+  $('potion').hidden = !me.potions; $('swing').firstChild.data = me.stats.shot ? 'Shoot' : 'Swing'; if (me.potions) $('potion').textContent = `Potion ×${me.potions}`; $('strike').disabled = !!me.act; $('swing').classList.toggle('busy', !!me.act && !me.hold && !isBlock(me)); $('block').classList.toggle('up', !!play.guard);
 }
 let shown_ = null;
 function card(g) {
@@ -290,7 +309,7 @@ function warn(g, view, W, H) {                                         // the si
 }
 function tags(view, W, H) {                                            // names and hit points float over the goblins near you
   const put = (e, x, y, z) => { const w = view[3] * x + view[7] * y + view[11] * z + view[15], a = (view[0] * x + view[4] * y + view[8] * z + view[12]) / w, b = (view[1] * x + view[5] * y + view[9] * z + view[13]) / w; e.style.display = w > .2 && Math.abs(a) < 1.1 && Math.abs(b) < 1.1 ? '' : 'none'; e.style.transform = `translate(${(a * .5 + .5) * W}px,${(.5 - b * .5) * H}px) translate(-50%,-100%)`; };
-  const hide = !$('sheet').hidden; $('tags').hidden = hide; if (hide) return;
+  $('tags').hidden = false;
   for (const g of mob) {
     warn(g, view, W, H); const want = g.hp > 0 && (far(g) < 3.2 || (mark && mark.who === g) || g.hp < g.stats.hp);
     if (!want) { if (g.tag) { g.tag.remove(); g.tag = null; } continue; }
@@ -358,7 +377,7 @@ function think(g, dt) {
   for (const o of [me, ...mob]) { if (o === g || o.hp <= 0 || g.through) continue; const x = g.x - o.x, z = g.z - o.z, d = Math.hypot(x, z) || .01; if (d < .62) { g.x += x / d * (.62 - d) * 6 * dt; g.z += z / d * (.62 - d) * 6 * dt; } }     // no standing in each other
   return [look, pace];
 }
-const jump = () => { if (!me.act && hero) act(me, 'jump'); };
+const jump = () => { if (hero && me.hp > 0 && (!me.act || isBlock(me))) { begin(); act(me, 'jump'); } };
 function move(o, m, size, goal, pace, dt, to = null, quick = 9) {      // goal: where to look. to: which way to go, when that is another way
   const ox = o.x, oz = o.z;
   if (goal !== null) o.way += reach(goal - o.way) * (1 - Math.exp(-quick * dt));
@@ -374,21 +393,21 @@ function step(now) {
   requestAnimationFrame(step); const dt = Math.min(.05, (now - before) / 1000 || 0); before = now; if (!hero) return; advance(dt); draw();
 }
 function advance(dt) {                                                 // the whole world, dt seconds on
-  const [x, y, l] = wish(), held = me.hp <= 0 || ['cast', 'kick', 'dodge'].includes(me.act) ? 0 : me.hold ? .7 : isSwing(me) ? .3 : isBlock(me) ? .5 : 1, pace = l < .15 ? 0 : Math.max(.55, l) * held * (y > .3 ? .75 : 1);
+  const [x, y, l] = wish(), held = me.hp <= 0 || ['cast', 'dodge'].includes(me.act) ? 0 : me.act === 'kick' ? .6 : me.hold ? .7 : isSwing(me) ? .3 : isBlock(me) ? .5 : 1, pace = l < .15 ? 0 : Math.max(.55, l) * held * (y > .3 ? .75 : 1) * (me.stats?.pace || 1);
   if (l > .15 && me.hp > 0) begin(); if (play.back) { const d = reach(me.way + Math.PI - cam.way); cam.way += d * (1 - Math.exp(-12 * dt)); if (Math.abs(d) < .03) play.back = false; }
   let face = play.free || play.back ? me.way : cam.way + Math.PI, go = face; if ((isSwing(me) || me.act === 'kick') && me.aim && me.aim.hp > 0 && !play.free) face += Math.max(-.6, Math.min(.6, reach(bearing(me.aim) - face)));       // she leans into the one you mean
                                                     // you look where the camera looks, unless Alt is down
   move(me, hero, hero.stride || tall, play.on && me.hp > 0 ? face : null, pace, dt, pace ? Math.atan2(x, y) + go - Math.PI : null, 20);
   for (const g of mob) move(g, g.m, g.tall, ...think(g, dt), dt);
   for (let i = mob.length; i--;) if (mob[i].gone) { if (shown_ === mob[i]) card(null); drop(mob[i]); mob.splice(i, 1); }
-  fight(dt); hovel(dt);
+  fight(dt); fly(dt); hovel(dt);
   if (map) for (const o of [me, ...mob]) { if (!o.through && (o.x !== o.ox || o.z !== o.oz)) [o.x, o.z] = arena.walk(o.ox ?? o.x, o.oz ?? o.z, o.x, o.z, BODY); o.ox = o.x; o.oz = o.z; o.y = arena.ground(o.x, o.z); }       // whatever moved them, nobody goes through a wall
   cam.y = ease(cam.y || 0, me.y || 0, 8, dt); cam.x = ease(cam.x, me.x, 10, dt); cam.z = ease(cam.z, me.z, 10, dt); cam.over = ease(cam.over, play.on && !play.free ? .85 : 0, 5, dt);
 }
 function draw() {
   if (!map) return;
   const c = gl.canvas, s = Math.min(devicePixelRatio || 1, 2), W = Math.round(c.clientWidth * s), H = Math.round(c.clientHeight * s); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-  const wing = inMenu() ? $('menu') : $('arena').hidden ? null : $('arena'), open = !$('sheet').hidden || !!wing, side = open && (!!wing || innerWidth >= 800); gl.viewport(side ? -W * (wing ? wing.offsetWidth / innerWidth / 2 : .23) : 0, open && !side ? H * .28 : 0, W, H); gl.clearColor(.80, .905, .965, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+  const wing = inMenu() ? $('menu') : $('arena').hidden ? null : $('arena'), side = !!wing; gl.viewport(side ? -W * wing.offsetWidth / innerWidth / 2 : 0, 0, W, H); gl.clearColor(.80, .905, .965, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
   const above = !$('arena').hidden, sx = Math.cos(cam.way) * cam.over, sz = -Math.sin(cam.way) * cam.over, grown = Math.max(1, tall), high = (cam.y || 0) + (inMenu() ? .5 : .56 + .2 * cam.over) * grown, from = [cam.x, high, cam.z], far = cam.far * Math.max(1, .8 / Math.sqrt(W / H)) * (inMenu() ? grown : Math.sqrt(grown)), far_ = above ? map.options.size * 4.6 * Math.max(1, 1.5 / Math.sqrt(W / H)) : far, tip = above ? .85 : cam.tip, to = above ? [0, 0, 0] : [cam.x + sx, high, cam.z + sz], want = [to[0] + Math.sin(cam.way) * Math.cos(tip) * far_, to[1] + Math.sin(tip) * far_, to[2] + Math.cos(cam.way) * Math.cos(tip) * far_];
   const free_ = above ? 1 : A.clear(big, from, want), seen = free_ < 1 ? Math.max(.12, free_ - .06) : 1; cam.near = above ? 1 : seen < (cam.near) ? seen : ease(cam.near, seen, 5, 1 / 60);      // step in front of a wall, not into it
   const eye = [0, 1, 2].map(i => from[i] + (want[i] - from[i]) * cam.near); if (above) eye.splice(0, 3, ...want); eye[1] = Math.max(eye[1], arena.ground(eye[0], eye[2]) + .1); const view = mul(lens(.72, W / H, above ? 1 : .05, above ? 400 : 120), look(eye, to)), haze = above ? .0005 : .026;
@@ -398,7 +417,7 @@ function draw() {
   const still = pose([0, 0, 0, 1], [0, 0, 0]), cast_ = [[hero, me], ...mob.map(g => [g.m, g])].map(([m, o]) => {
     const c = m.clips[o.act || 'jump'], t = Math.min(o.t, c.length), u = !o.act ? 0 : o.act === 'die' ? Math.min(1, o.t / .07) : Math.min(1, Math.min(t, c.length - t) / .08), run = Math.min(1, o.speed * 1.6), low = isSwing(o) || isBlock(o) ? u * (1 - run) : u;             // arms fight, legs keep walking
     return [m, place(o), bones(m, [['idle', o.idle, (1 - run) * (1 - u), (1 - run) * (1 - low)], ['run', o.run, run * (1 - o.fear) * (1 - u), run * (1 - o.fear) * (1 - low)], ['panic', o.run, run * o.fear * (1 - u), run * o.fear * (1 - low)], [o.act || 'jump', t, u, low]], o.turn)]; });
-  for (const m of things) all(m, still, null); for (const c of cast_) all(...c);
+  for (const m of things) all(m, still, null); for (const c of cast_) all(...c); for (const s of shots) { const m = shots.models[s.kind]; if (m?.parts) all(m, aimed(s), null); }
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.STENCIL_TEST); gl.clear(gl.STENCIL_BUFFER_BIT); gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR); gl.depthMask(false);   // each spot of shadow once
   gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -2); for (const m of things) if (!m.small) all(m, still, null, true); for (const c of cast_) all(...c, true); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.STENCIL_TEST); gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindVertexArray(null);
   { const [, p, b] = cast_[0]; sparkle(view, eye, put(p, put(b.subarray(144, 160), hero.tip))); if (above) $('tags').hidden = true; else tags(view, c.clientWidth, c.clientHeight); } if (!drawing) { drawing = true; document.body.dataset.ready = '1'; }
@@ -432,10 +451,8 @@ function panel() {
 }
 function arenaPanel(on) { if (on) { stop(); panel(); say('Drag to look round. The house is in the middle, the smoke is the goblin hovel.'); } else say('You start in the farmyard. The gate faces the hovel.'); $('arena').hidden = !on; document.body.classList.toggle('arena', on); }
 
-// ---- the cast, the code and the controls
+// ---- who you are, and the controls
 let cast = [], shown = 0;
-const FILES = [['Recipe', null, 'Every setting of this character. Change one and you get somebody else.'], ['Shapes', 'shapes.py', 'The building blocks: lumps, tubes, turned shapes and rings.'], ['Character', 'character.py', 'Turns a recipe into a figure, piece by piece.'], ['Movement', 'rig.py', 'The bones, and how they run, breathe and jump.'], ['Places', 'places.py', 'The house, the hovel, the wall and everything else that stands in the arena.'], ['People', 'people.py', 'Nine races, hair and clothes, all in loose pieces that share the same bones.']];
-function pick(list, i) { [...list.children].forEach((b, j) => b.setAttribute('aria-selected', i === j)); }
 const inMenu = () => !$('menu').hidden, WHITE = [1, 1, 1], cupboard = new Map();
 let person = null, asked = 0;
 const piece = name => { if (!cupboard.has(name)) cupboard.set(name, parse('people/' + name).catch(e => { cupboard.delete(name); throw e; })); return cupboard.get(name); };
@@ -451,41 +468,39 @@ async function dress(p) {
     const r = read(m.indices), mat = doc.materials[m.material]; buffer(gl.ELEMENT_ARRAY_BUFFER, r.data); gl.bindVertexArray(null); triangles += r.a.count / 3;
     return {vao, made, count: r.a.count, type: r.a.componentType, metal: mat.pbrMetallicRoughness.metallicFactor, glow: mat.emissiveFactor ? 1 : 0, dye: mat.name};
   }));
+  const w = WEAPONS[p.gear.weapon], over = (names, end) => { for (const n of names) clips[n] = clips[n + end] || clips[end]; };
+  if (w?.shot) over(['attack', 'attackL', 'attackH'], w.shot === 'arrow' ? 'attackB' : w.shot === 'bolt' || p.gear.weapon === 'blowgun' ? 'attackX' : 'attackH'); else if (twoHands(p.gear)) over(['idle', 'run', 'attack', 'attackL', 'attackH', 'blockR', 'blockL', 'blockH'], '2');
+  if (w?.shot && !shots.models[w.shot]) shots.models[w.shot] = load('people/shot-' + w.shot).then(m => { shots.models[w.shot] = m; });
   const m = {parts, grip, tip, triangles, bytes: got.reduce((n, g) => n + g.bytes, 0), parent, clips, basis: skin.joints.map(j => doc.nodes[j].translation), size: s.size, stride: s.stride,
     rest: s.joint.map((j, i) => parent[i] === undefined ? j : sub(j, s.joint[parent[i]])), inverse: s.joint.map(j => pose([0, 0, 0, 1], j.map(v => -v)))}; tinted(m, p); return m;
 }
 const tinted = (m, p) => { for (const q of m.parts) q.tint = p.colours[q.dye] ? dye(p.colours[q.dye]) : WHITE; };
-const wipe = () => { for (const g of mob) drop(g); mob.length = 0; crowd2(); card(null); mark = null; };
-const people = characterMenu($('menu'), {
+const wipe = () => { for (const g of mob) drop(g); mob.length = shots.length = 0; card(null); mark = null; };
+const game = {
   say,
   async show(p) {                                                       // null: nobody chosen yet
     const n = ++asked; document.body.classList.add('menu'); $('strike').hidden = true; if (play.on) stop(); wipe(); Object.assign(me, {x: 0, z: 0, y: 0, ox: 0, oz: 0, act: null, hold: false, speed: 0, turn: 0}); if (!person && !hero?.basis) { me.way = 0; cam.way = .35; cam.tip = .1; }
     if (!p) { forget(hero); hero = null; person = null; blank(); say('Pick a place.'); return true; }
-    try { const m = await dress(p); if (n !== asked) { forget(m); return false; } forget(hero); hero = m; person = p; me.stats = commonerStats(p); me.hp = me.stats.hp; me.close = Math.max(.42, Math.min(.76, .42 + (p.body.height - .8) * .7)); me.tall = tall = p.body.height / .95; say(p.name || 'A commoner. Drag to turn them round.'); return true; } catch (e) { say('Could not put this character together: ' + e.message); return false; }
+    try { const m = await dress(p); if (n !== asked) { forget(m); return false; } forget(hero); hero = m; person = p; me.stats = commonerStats(p); me.hp = me.stats.hp; ready_(p, m); me.tall = tall = p.body.height / .95; say(p.name || 'A commoner. Drag to turn them round.'); return true; } catch (e) { say('Could not put this character together: ' + e.message); return false; }
   },
   dye(p) { if (hero?.basis) tinted(hero, p); },
   picture() { draw(); const c = gl.canvas, o = document.createElement('canvas'), h = c.height * .92, w = h * .8, mid = c.width * (1 - $('menu').offsetWidth / innerWidth) / 2; o.width = 96; o.height = 120; o.getContext('2d').drawImage(c, mid - w / 2, c.height * .04, w, h, 0, 0, 96, 120); return o.toDataURL('image/jpeg', .8); },
-  enter(p) { person = p; document.body.classList.remove('menu'); pick($('cast'), -1); me.stats = commonerStats(p); me.hp = me.stats.hp; me.air = FULL; me.act = null; cam.way = me.way + Math.PI; cam.tip = .36; say(`${p.name} is in the farmyard, with bare hands. The goblins live where the smoke is. ${matchMedia('(pointer:coarse)').matches ? 'Stick to walk, drag to look.' : 'Click to play. G calls a goblin.'}`); },
-  others() { $('menu').hidden = true; document.body.classList.remove('menu'); choose(Math.max(0, cast.findIndex(c => c.file === 'hooble'))); },
-});
+  enter(p) { person = p; document.body.classList.remove('menu'); me.stats = commonerStats(p); me.hp = me.stats.hp; me.air = FULL; me.act = null; cam.way = me.way + Math.PI; cam.tip = .36; say(`${p.name} is in the farmyard, with ${me.stats.weapon === 'fists' ? 'bare hands' : `a ${me.stats.weapon}`}. The goblins live where the smoke is. ${matchMedia('(pointer:coarse)').matches ? 'Stick to walk, drag to look.' : 'Click to play. The mouse looks around and picks the side, left button swings, right button blocks, F kicks, Shift dodges, Space jumps, Q drinks.'}`); },
+}, people = characterMenu($('menu'), game);
+function ready_(p, m) {                                                // how near you step for a blow, how fast you swing and how much it tires you
+  me.stats = commonerStats(p); const long = me.stats.shot ? 0 : Math.hypot(...sub(m.tip, m.grip)); me.close = Math.max(.42, Math.min(.76, .42 + (p.body.height - .8) * .7)) + Math.max(0, long - .3) * .75; me.slow = me.stats.quick; me.potions = p.gear.potions;
+}
+function drink() {
+  if (!hero || me.hp <= 0 || !me.potions || inMenu()) return; if (me.hp >= me.stats.hp) return say('You are not hurt.'); const n = Math.min(me.stats.hp - me.hp, die(4) + die(4) + 2); me.potions--; me.hp += n; say(`The potion gives back ${n} hit points.`);
+}
 const blank = () => { gl.clearColor(.80, .905, .965, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); };
-$('people').onclick = () => { if ($('sheet').hidden === false) sheet(false); people.open(); };
+$('people').onclick = () => people.open();
 async function choose(i) {
-  shown = i; person = null; me.close = 0; $('strike').hidden = false; pick($('cast'), i); say('Loading…');
-  try { const m = await load(cast[i].file); if (shown !== i) return forget(m); forget(hero); hero = m; me.act = null; me.hold = false; me.stats = cast[i].stats; me.hp = me.stats.hp; me.air = FULL; play.guard = null; me.tall = tall = tallOf(cast[i].recipe); const words = JSON.stringify(cast[i].recipe).length;
-    say(`${cast[i].recipe.name}: ${words} characters of recipe, ${(m.bytes / 1e6).toFixed(1)} MB. ${matchMedia('(pointer:coarse)').matches ? 'Stick to walk, drag to look. Flick Swing or Block to choose a side.' : 'Click to play. The mouse looks around and picks the side, left button swings, right button blocks, F kicks, Shift dodges. G calls a goblin.'}`); if (!$('sheet').hidden) file(open);
+  shown = i; person = null; me.close = 0; $('strike').hidden = false; say('Loading…');
+  try { const m = await load(cast[i].file); if (shown !== i) return forget(m); forget(hero); hero = m; me.act = null; me.hold = false; me.stats = cast[i].stats; me.hp = me.stats.hp; me.slow = 1; me.potions = 0; me.air = FULL; play.guard = null; me.tall = tall = tallOf(cast[i].recipe);
+    say(`${cast[i].recipe.name} is in the farmyard.`);
   } catch (e) { say('Could not load this character: ' + e.message); }
 }
-let open = 0;
-async function file(i) {
-  open = i; pick($('files'), i); const [, name, about] = FILES[i]; $('about').textContent = about;
-  if (!name) { $('text').textContent = JSON.stringify(person ? {...person, picture: undefined} : cast[shown].recipe, null, 2); return; }
-  $('text').textContent = 'Loading…'; const goblin = !person && cast[shown].recipe.kind === 'goblin' && name === 'character.py'; if (goblin) $('about').textContent = 'The goblin parts: every hat, nose, ear and boot is one function.';
-  const r = await fetch(new URL('code/' + (goblin ? 'goblin.py' : name), base)); if (open === i) { $('text').textContent = r.ok ? await r.text() : 'This file could not be loaded.'; $('text').scrollTop = 0; }
-}
-const tab = (list, name, f) => { const b = document.createElement('button'); b.textContent = name; b.setAttribute('role', 'tab'); b.onclick = f; list.append(b); };
-function sheet(on) { $('sheet').hidden = !on; $('code').setAttribute('aria-expanded', on); if (on) stop(); for (const e of [$('buttons'), $('more'), $('stick')]) e.style.display = on ? 'none' : ''; if (on) file(open); }
-$('code').onclick = () => sheet(true); $('close').onclick = () => sheet(false); $('jump').onclick = jump; $('spawn').onclick = () => spawn(); $('land').onclick = () => arenaPanel($('arena').hidden); 
 // ---- playing: the mouse looks, and the way it last went is the side you swing from or guard
 const trail = {x: 0, y: 0, at: 0};
 function begin() { if (!play.on) { play.on = true; cam.tip = Math.max(cam.tip, .36); } }
@@ -503,8 +518,10 @@ function pad(b, start, change, end) {                                  // a tap 
   b.onclick = e => { if (!e.detail) { begin(); start(play.side); setTimeout(end, 500); } };                              // pressed from the keyboard
 }
 pad($('swing'), swing, side, release); pad($('block'), guard, guard, () => guard(null));
-$('strike').onclick = strike; $('kick').onclick = kick; $('dodge').onclick = dodge; $('away').onclick = shoo;
-addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (inMenu() || e.target.id === 'text' || e.ctrlKey || e.metaKey) return; if (!$('arena').hidden) { if (k === 'escape') arenaPanel(false); return; } if (k === 'alt') { free(true); e.preventDefault(); } if (k === 'escape') { $('sheet').hidden ? stop() : sheet(false); } if (!e.repeat && k === 'g') spawn(); if (!e.repeat && k === 'e') strike(); if (!e.repeat && k === 'f') kick(); if (!e.repeat && k === 'shift') dodge(); if (k === ' ' && e.target.tagName !== 'BUTTON') { jump(); e.preventDefault(); } if (/^(arrow|[wasd]$)/.test(k)) { keys.add(k); e.preventDefault(); } });
+// A button acts the moment it is touched: a phone sends no click while another finger is on the stick.
+const press = (b, f) => { b.onpointerdown = e => { if (e.button) return; e.preventDefault(); f(); }; b.onclick = e => { if (!e.detail) f(); }; };        // a click without a pointer comes from the keyboard
+for (const [id, f] of Object.entries({strike, jump, kick, dodge, potion: drink})) press($(id), f); $('land').onclick = () => arenaPanel($('arena').hidden);
+addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (inMenu() || e.ctrlKey || e.metaKey) return; if (!$('arena').hidden) { if (k === 'escape') arenaPanel(false); return; } if (k === 'alt') { free(true); e.preventDefault(); } if (k === 'escape') { stop(); } if (!e.repeat && k === 'q') drink(); if (!e.repeat && k === 'e') strike(); if (!e.repeat && k === 'f') kick(); if (!e.repeat && k === 'shift') dodge(); if (k === ' ' && e.target.tagName !== 'BUTTON') { jump(); e.preventDefault(); } if (/^(arrow|[wasd]$)/.test(k)) { keys.add(k); e.preventDefault(); } });
 addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys.delete(k); if (k === 'alt') { free(false); e.preventDefault(); } }); addEventListener('blur', () => { keys.clear(); free(false); guard(null); release(); });
 { const s = $('stick'), knob = s.firstElementChild, move = e => { const r = s.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const l = Math.max(1, Math.hypot(x, y)); stick.x = x / l; stick.y = y / l; knob.style.transform = `translate(${stick.x * 34}px,${stick.y * 34}px)`; }, end = () => { stick.x = stick.y = 0; knob.style.transform = ''; };
   s.onpointerdown = e => { s.setPointerCapture(e.pointerId); move(e); }; s.onpointermove = e => { if (s.hasPointerCapture(e.pointerId)) move(e); }; s.onpointerup = s.onpointercancel = end; }
@@ -534,8 +551,8 @@ async function start() {
   programs(); const code = await fetch(new URL('arena.wasm', base)); if (!code.ok) return say('The arena could not be loaded.'); arena = await A.rules(await code.arrayBuffer()); build(settings());
   const placed = Promise.all(A.MODELS.map(async n => { const m = await load('places/' + n).catch(() => null); if (m) { stock[n] = m; furnish(); } }));
   const r = await fetch(new URL('models/index.json', base)); if (!r.ok) return say('No characters yet. Run: python -m code_characters');
-  const all = await r.json(); cast = all.filter(c => !c.wild); wild = all.filter(c => c.recipe.kind === 'goblin'); cast.forEach((c, i) => tab($('cast'), c.recipe.name, () => choose(i))); FILES.forEach((f, i) => tab($('files'), f[0], () => file(i)));
+  const all = await r.json(); cast = all.filter(c => !c.wild); wild = all.filter(c => c.recipe.kind === 'goblin');
   const want = new URLSearchParams(location.search).get('character'), first = Math.max(0, cast.findIndex(c => c.file === (want || 'hooble'))); requestAnimationFrame(step); if (want) await choose(first); else people.open(); if (came) say(`${came} character${came > 1 ? 's' : ''} moved in.`); await placed;
 }
-window.viewer = {people, dress, person: () => person, kick, dodge, draw, hero: () => hero, advance, weapon, reach, swing, guard, turn, free, play, begin, stop, release, strike, card, effects, mark: () => mark, me, mob, spawn, shoo, cam, keys, stick, jump, choose, state: () => ({triangles: hero && hero.triangles, places: Object.keys(stock).length}), map: () => map, again, arena: () => arena, arenaPanel, settings};
+window.viewer = {people, game, dress, person: () => person, kick, dodge, draw, hero: () => hero, advance, weapon, reach, swing, guard, turn, free, play, begin, stop, release, strike, card, effects, mark: () => mark, me, mob, spawn, shoo, shots, drink, cam, keys, stick, jump, choose, state: () => ({triangles: hero && hero.triangles, places: Object.keys(stock).length}), map: () => map, again, arena: () => arena, arenaPanel, settings};
 start().catch(e => say('Something went wrong: ' + e.message));

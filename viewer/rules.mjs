@@ -36,7 +36,7 @@ export const parried = up => up > .1 && up < .3;
 export function attack(by, target, {advantage = false, force = 1} = {}, roll = die) {
   const d20 = advantage ? [roll(20), roll(20)] : [roll(20)], best = Math.max(...d20), total = best + by.hit;
   const crit = best === 20, clean = crit || (best !== 1 && total >= target.ac);
-  let damage = 1; if (clean) { damage = by.bonus; for (let i = crit ? 2 : 1; i--;) damage += roll(by.sides); damage = Math.max(1, Math.round(damage * force)); }
+  let damage = 1; if (clean) { damage = by.bonus; for (let i = (by.dice ?? 1) * (crit ? 2 : 1); i--;) damage += roll(by.sides); damage = Math.max(1, Math.round(damage * force)); }
   return {d20, best, total, crit, clean, damage};
 }
 /** What everything about the swing adds up to: held back, well timed, running in. */

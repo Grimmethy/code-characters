@@ -632,7 +632,8 @@ def pieces():
            "head-dragonborn": (dragon, "skin"), "feet": (feet, "skin"), **{n: (f, "hair" if n.startswith("hair") else "top" if n.startswith("hem") else "skin") for n, f in EXTRA.items()}}
     for slot, (dye, list_) in SLOTS.items():
         out.update({f"{slot}-{n}": (f, dye) for n, (_, f) in list_.items()})
-    return out
+    from . import weapons                                    # they are drawn with the shapes above
+    return {**out, **weapons.pieces()}
 
 
 def make(name, detail=.42):

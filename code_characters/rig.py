@@ -109,6 +109,8 @@ def arm(R, side, hand, hold, elbow_way):
     R["arm" + side] = C @ between(E - S, elbow - S)
     R["fore" + side] = C @ between(H - E, S + d * D - elbow)
     R["hand" + side] = C @ between(STAFF if side == "R" else FIST, hold)
+    if side == "R":
+        R["held"] = S + d * D, norm(np.asarray(hold, float))              # for a second hand on the same handle
 
 
 # ---- running -------------------------------------------------------------------------------------------------------
@@ -365,11 +367,60 @@ def panic(u, way=GNOME):
     return R, M
 
 
+def both(u, way=GNOME, move=idle, below=3.2, **more):
+    """The same movement with two hands on the handle: the right hand comes in until the left one can reach."""
+    R, M = move(u, way, **more)
+    hand, hold = R["held"]
+    if move in (idle, run):
+        hand, hold = np.array([-5.2, -7.2, 18.8]) + (hand - REST["handR"]), norm(np.array([-.35, -.3, 1.]))
+    S = REST["armL"]
+    most = np.linalg.norm(REST["foreL"] - S) + np.linalg.norm(REST["handL"] - REST["foreL"]) - .3
+    for _ in range(12):
+        far = hand - hold * below - S
+        gap = np.linalg.norm(far) - most
+        if gap <= 0:
+            break
+        hand = hand - norm(far) * gap
+    arm(R, "R", hand, hold, (-1, .4, -.7))
+    arm(R, "L", hand - hold * below, hold, (1, .4, -.8))
+    return R, M
+
+
+def loose(u, way=GNOME, kind="bow"):
+    """Aim, let go, lower it. A bow stands upright in the right hand and the left hand draws; a crossbow lies along the aim."""
+    up = ease(0, .22, u) - ease(.72, 1, u)
+    kick = ease(.27, .36, u) - ease(.4, .7, u)
+    R, M = {}, {"hips": np.array([0, .4 * kick, -.12 - .9 * up - way.crouch])}
+    turned = 38 if kind == "bow" else 10
+    R["hips"] = turn(0, 0, turned * .4 * up)
+    R["chest"] = turn(way.lean * (1 - up) - 3 * kick, way.slump * (1 - up), turned * up)
+    R["head"] = turn(0, 0, -.35 * turned * up)
+    follow(R, -5 * kick, 4 * kick, 8 * kick)
+    leg(R, M["hips"], "R", (.2 - 2.6 * up, ANKLE), 0)
+    leg(R, M["hips"], "L", (.2 + 2.2 * up, ANKLE), 0)
+    back = R["chest"].T
+    if kind == "bow":
+        hand, hold = np.array([-5.2, -9.4, 25.2]), back @ np.array([-.06, 0, 1.])
+        far = np.array([-3.6, -6.6 + 1.6 * kick, 25.4]) if u < .05 else np.array([1.8, -4.2 + 1.2 * kick, 26.0])
+        grip = FIST
+    else:
+        hand, hold = np.array([-3.4, -5.4 + 1.1 * kick, 24.2]), back @ np.array([0, -1., .12 * kick])
+        far, grip = hand + hold * 3.6 + [.4, 0, -.7], norm(np.array([1., -.2, .3]))
+    arm(R, "R", REST["handR"] + (hand - REST["handR"]) * up, STAFF * (1 - up) + hold * up, (-1, .3, -.6))
+    arm(R, "L", REST["handL"] + (far - REST["handL"]) * up, FIST * (1 - up) + grip * up, (1, .6, -.3))
+    return R, M
+
+
 CLIPS = {"idle": (idle, 2.6, 26), "run": (run, .66, 16), "jump": (jump, .75, 24), "attack": (attack, .62, 26), "attackL": (partial(attack, side="left"), .62, 26),
          "attackH": (partial(attack, side="high"), .62, 26), "blockR": (block, 1.1, 22), "blockL": (partial(block, side="left"), 1.1, 22),
          "blockH": (partial(block, side="high"), 1.1, 22), "cast": (cast, 1., 24),
          "hurt": (hurt, .4, 12), "die": (die, 1.7, 44), "panic": (panic, .66, 16),
          "kick": (kick, .5, 20), "dodge": (dodge, .36, 14)}      # movement, seconds, drawings
+# With a weapon that takes both hands, and with one that shoots. Only the people who can pick a weapon need these.
+MORE = {"idle2": (partial(both, move=idle), 2.6, 26), "run2": (partial(both, move=run), .66, 16),
+        **{f"attack{n}2": (partial(both, move=attack, side=s), .62, 26) for n, s in (("", "right"), ("L", "left"), ("H", "high"))},
+        **{f"block{n}2": (partial(both, move=block, side=s), 1.1, 22) for n, s in (("R", "right"), ("L", "left"), ("H", "high"))},
+        "attackB": (partial(loose, kind="bow"), .62, 26), "attackX": (partial(loose, kind="crossbow"), .62, 26)}
 
 
 def grounded(move, points, part):
@@ -400,8 +451,8 @@ def on_wrists(move, points, part):
     return with_wrists
 
 
-def clips(way, points=None, part=None):
-    all_ = {n: (partial(move, way=way), seconds, count) for n, (move, seconds, count) in CLIPS.items()}
+def clips(way, points=None, part=None, armed=False):
+    all_ = {n: (partial(move, way=way), seconds, count) for n, (move, seconds, count) in {**CLIPS, **(MORE if armed else {})}.items()}
     if points is not None:
         all_ = {n: (on_wrists(move, points, part), *rest) for n, (move, *rest) in all_.items()}
         all_["die"] = (grounded(all_["die"][0], points, part), *all_["die"][1:])

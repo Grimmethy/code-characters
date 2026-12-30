@@ -2,12 +2,11 @@
 import argparse
 import json
 import os
-import shutil
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
-from . import build, glb, names, people, places, recipe, rig
+from . import build, glb, names, people, places, recipe, rig, weapons
 from .stats import stats
 
 p = argparse.ArgumentParser(description="Build characters into .glb files")
@@ -29,7 +28,7 @@ def piece(job):
     clips = {}
     if name == "body":                             # it brings the movements for all of them; the feet say where the floor is
         both = [mesh, people.make("feet")]
-        clips = rig.clips(rig.GNOME, np.concatenate([m["T"] for m in both]).reshape(-1, 3), np.concatenate([m["B"] for m in both]).repeat(3))
+        clips = rig.clips(rig.GNOME, np.concatenate([m["T"] for m in both]).reshape(-1, 3), np.concatenate([m["B"] for m in both]).repeat(3), armed=True)
     return "people/" + name, glb.write(mesh, path, clips)
 
 
@@ -58,10 +57,8 @@ def main(a):
                 told(*done)
         with open(os.path.join(a.out, "people", "index.json"), "w") as f:
             json.dump(people.listing(), f)
-        code = os.path.join(os.path.dirname(os.path.abspath(a.out)), "code")                     # the viewer shows the code beside the model
-        os.makedirs(code, exist_ok=True)
-        for f in ("shapes.py", "character.py", "goblin.py", "rig.py", "people.py", "places.py"):
-            shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), f), code)
+        for n in weapons.SHOTS:
+            told("people/shot-" + n, glb.write(weapons.shot(n), os.path.join(a.out, "people", "shot-" + n + ".glb"), None))
 
 
 if __name__ == "__main__":

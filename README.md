@@ -17,6 +17,14 @@ python -m http.server 8000 -d viewer           # then open http://localhost:8000
 
 In the viewer you can pick a character, run around an arena, fight goblins, look from every side, and read the code that made it. On a computer, click the scene to play. On a phone, hold it sideways and use the stick and the buttons.
 
+## The shop
+
+![The shop, and some of the weapons and armour](docs/shop.jpg)
+
+A new character has 125 gold, the average of a fighter's 5d4 x 10. The shop sells all 37 weapons of the open rules, a shield, twelve suits of armour (four cost more than you start with) and healing potions, at the prices in the rules. What you give back is worth what you paid. Weapons do what the rules say: two hands, versatile, finesse, heavy, loading and range all count. Bows, crossbows, slings and darts shoot, and a net holds a goblin still. Ammunition is not counted yet. Prices and rules are in `viewer/shop.mjs`, the models in `code_characters/weapons.py`.
+
+Weapon, armour and price data: System Reference Document 5.1 by Wizards of the Coast LLC, licensed under [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode).
+
 **On your phone's home screen:** serve `viewer/` from an `https` address, open it in Chrome and choose *Add to Home screen*. It then opens full screen and sideways, like an app. Characters are kept per address; to take them to a new one, open the old address with `?to=https://the-new-one/index.html` and press the button.
 
 ## Make your own
@@ -49,7 +57,7 @@ Every head, hairstyle and garment is one small model on the same bones, coloured
 
 ![The farmyard, the goblin hovel, and the arena from above](docs/arena.jpg)
 
-You start in a fenced farmyard in the middle of a round arena of hex tiles. Three steps from the wall, on a random side, stands a goblin hovel; the gate of the farm faces it and its smoke shows the way. A few goblins come out by themselves and stay near it until they see you. **Goblin!** (or G) calls one that walks straight to you, round the fence and through the gate. **Shoo** sends them all home.
+You start in a fenced farmyard in the middle of a round arena of hex tiles. Three steps from the wall, on a random side, stands a goblin hovel; the gate of the farm faces it and its smoke shows the way. A few goblins come out by themselves and stay near it until they see you.
 
 Press **Arena** to try other sizes, hills, bare ground and trees, or a new layout. You see it from above while you change it, and the page remembers it. Big arenas are heavier to draw: about 200,000 triangles at 14 tiles, 570,000 at 30.
 
@@ -67,7 +75,7 @@ A goblin is a set of parts: head, nose, two ears, eyes, mouth, hat, hair, body, 
 {"kind": "goblin", "name": "Grubb", "seed": 5, "head": "pear", "nose": "potato", "ears": ["bat", "floppy"], "hat": "pot"}
 ```
 
-What a recipe leaves out is drawn from its `seed`, so any number is a goblin. In the viewer, press **Goblin!** (or G) and a random one comes out of the hovel for you. Twelve are built for that; `python -m code_characters --goblins 40` builds more.
+What a recipe leaves out is drawn from its `seed`, so any number is a goblin. In the arena they come out of the hovel by themselves. Twelve are built for that; `python -m code_characters --goblins 40` builds more.
 
 To add a part, write one function in [`goblin.py`](code_characters/goblin.py) with `@part("hat")` above it. Its name is then a choice for every goblin.
 

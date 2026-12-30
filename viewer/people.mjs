@@ -1,4 +1,5 @@
 // Ten people you can make and keep. Races, sliders, the maths that reshapes a body, and saving. Nothing here draws or asks the page anything.
+import {none, honest, armed} from './shop.mjs';
 const U = 1 / 40, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mixed = (a, b, f) => a + (b - a) * f;
 export const PLACES = 10, KEY = 'code-characters.people';
 /** Body sliders: [words, least, most]. Height is in metres. */
@@ -26,11 +27,11 @@ const DYED = {top: [40, 32, 82], bottom: [30, 30, 36], shoes: [26, 45, 28], belt
 export const choices = r => ({hair: ['', ...RACES[r].hair], ...(RACES[r].beard ? {beard: ['', 'moustache', 'short', 'full', 'forked']} : {}), ...(RACES[r].horns ? {horns: RACES[r].horns} : {}), ...CLOTHES});
 /** A fresh commoner. */
 export function commoner(r) {
-  const k = RACES[r]; return {v: 1, race: r, name: '', body: {...k.body}, wear: {hair: k.hair[r === 'dragonborn' ? 0 : 1], ...(k.beard ? {beard: r === 'dwarf' ? 'full' : ''} : {}), ...(k.horns ? {horns: k.horns[0]} : {}), top: 'shirt', bottom: 'trousers', shoes: 'shoes', belt: 'rope', hat: ''},
+  const k = RACES[r]; return {v: 1, race: r, name: '', gear: none(), body: {...k.body}, wear: {hair: k.hair[r === 'dragonborn' ? 0 : 1], ...(k.beard ? {beard: r === 'dwarf' ? 'full' : ''} : {}), ...(k.horns ? {horns: k.horns[0]} : {}), top: 'shirt', bottom: 'trousers', shoes: 'shoes', belt: 'rope', hat: ''},
     colours: structuredClone({...DYED, ...k.colours})};
 }
 /** Another race, keeping the clothes and their colours. */
-export function become(p, r) { const n = commoner(r), can = choices(r); for (const s in n.wear) if (s !== 'beard' && s in p.wear && can[s].includes(p.wear[s])) n.wear[s] = p.wear[s]; for (const d in DYED) n.colours[d] = [...p.colours[d]]; n.name = p.name; return n; }
+export function become(p, r) { const n = commoner(r), can = choices(r); for (const s in n.wear) if (s !== 'beard' && s in p.wear && can[s].includes(p.wear[s])) n.wear[s] = p.wear[s]; for (const d in DYED) n.colours[d] = [...p.colours[d]]; n.name = p.name; n.gear = {...none(), ...p.gear}; return n; }
 export function anybody(roll = Math.random) {
   const of = a => a[Math.floor(roll() * a.length)], p = commoner(of(Object.keys(RACES))), can = choices(p.race), k = RACES[p.race];
   for (const s in p.wear) p.wear[s] = of(can[s]);
@@ -41,7 +42,7 @@ export function anybody(roll = Math.random) {
 /** Read a saved person: anything missing or wrong becomes the usual. null when there is nobody. */
 export function sound(p) {
   if (!p || typeof p !== 'object' || !Object.hasOwn(RACES, p.race)) return null; const n = commoner(p.race), can = choices(p.race);
-  n.name = String(p.name ?? '').slice(0, 24); for (const s in n.wear) if (can[s].includes(p.wear?.[s])) n.wear[s] = p.wear[s];
+  n.name = String(p.name ?? '').slice(0, 24); n.gear = honest(p.gear); for (const s in n.wear) if (can[s].includes(p.wear?.[s])) n.wear[s] = p.wear[s];
   for (const b in BODY) if (Number.isFinite(p.body?.[b])) n.body[b] = clamp(p.body[b], BODY[b][1], BODY[b][2]);
   for (const d in n.colours) if (Array.isArray(p.colours?.[d]) && p.colours[d].length === 3 && p.colours[d].every(Number.isFinite)) n.colours[d] = p.colours[d].map((v, i) => clamp(v, COLOUR[i][1], COLOUR[i][2]));
   if (typeof p.picture === 'string' && p.picture.startsWith('data:image/')) n.picture = p.picture; return n;
@@ -54,11 +55,12 @@ export function pieces(p) {                                               // wha
   if (w.hat && w.hair && (w.hat === 'hood' || TALL.includes(w.hair))) w.hair = w.hair === 'mohawk' || CRESTS.includes(w.hair) ? '' : 'under';
   if (w.hat === 'hood' && p.race === 'dragonborn') out.splice(out.indexOf('ears-frill'), 1);
   if (['tunic', 'smock'].includes(w.top) && !['skirt', 'gown'].includes(w.bottom)) out.push('hem-' + w.top);
+  const g = p.gear || none(); if (g.weapon) out.push('weapon-' + g.weapon); if (g.shield) out.push('shield'); if (g.armour) out.push('armour-' + g.armour);
   return [...out, ...Object.entries(w).filter(([, v]) => v).map(([s, v]) => `${s}-${v}`)];
 }
 export const mod = v => Math.floor((v - 10) / 2);
-/** A commoner has 10 in everything, plus what the race adds. No weapon: a fist does 1, plus strength. */
-export function stats(p) { const s = {str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10}; for (const k in RACES[p.race].up) s[k] += RACES[p.race].up[k]; return {...s, hp: 8 + mod(s.con), ac: 10 + mod(s.dex), weapon: 'fists', sides: 1, bonus: mod(s.str), hit: 2 + mod(s.str), metal: false}; }
+/** A commoner has 10 in everything, plus what the race adds, plus what they bought. */
+export function stats(p) { const s = {str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10}; for (const k in RACES[p.race].up) s[k] += RACES[p.race].up[k]; return armed({...s, hp: 8 + mod(s.con)}, p.gear || none()); }
 /** Hue, strength, brightness to the light the page multiplies with. */
 export function dye([h, s, l]) { s /= 100; l /= 100; const a = s * Math.min(l, 1 - l), f = n => { const k = (n + h / 30) % 12, c = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; }; return [f(0), f(8), f(4)]; }
 export const css = ([h, s, l]) => `hsl(${h} ${s}% ${l}%)`;

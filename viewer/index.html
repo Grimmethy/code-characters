@@ -3,20 +3,16 @@
 <title>Goblin Arena</title><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#6f8f3a"><link rel="stylesheet" href="viewer.css"></head>
 <body>
 <canvas id="view" aria-label="3D character"></canvas>
-<header><button id="people">☰ Characters</button><div id="cast" role="tablist" aria-label="Characters"></div></header>
+<header><button id="people">☰ Characters</button></header>
 <p id="note" role="status">Loading…</p>
 <div id="stick" aria-hidden="true"><i></i></div>
 <div id="tags"></div>
 <div id="hurt"></div><div id="aim" hidden aria-hidden="true"></div>
 <div id="life" hidden role="img" aria-label="Your hit points"> <i></i></div>
-<div id="more"><button id="away" hidden>Shoo</button><button id="spawn">Goblin!</button><button id="land">Arena</button><button id="code" aria-expanded="false">Code</button></div>
-<div id="buttons"><button id="strike">True Strike</button><button id="jump">Jump</button><button id="dodge">Dodge</button><button id="kick">Kick</button><button id="block" title="Hold to keep your guard up. Flick left, right or up to choose the side.">Block<small>◂ ▴ ▸</small></button><button id="swing" title="Flick left, right or up to choose the side. Hold for a heavy swing.">Swing<small>◂ ▴ ▸ hold</small></button></div>
+<div id="more"><button id="land">Arena</button></div>
+<div id="buttons"><button id="strike">True Strike</button><button id="potion" hidden>Potion</button><button id="jump">Jump</button><button id="dodge">Dodge</button><button id="kick">Kick</button><button id="block" title="Hold to keep your guard up. Flick left, right or up to choose the side.">Block<small>◂ ▴ ▸</small></button><button id="swing" title="Flick left, right or up to choose the side. Hold for a heavy swing.">Swing<small>◂ ▴ ▸ hold</small></button></div>
 <div id="turn"><p>This plays sideways.</p><button id="sideways">Play sideways</button></div>
 <section id="card" hidden aria-label="Goblin"></section>
-<section id="sheet" hidden aria-label="The code">
-  <div class="bar"><div id="files" role="tablist"></div><button id="close" aria-label="Close the code">✕</button></div>
-  <p id="about"></p><pre id="text" tabindex="0"></pre>
-</section>
 <a id="along" hidden></a>
 <section id="arena" hidden aria-label="Arena"></section>
 <section id="menu" hidden aria-label="Characters"></section>
