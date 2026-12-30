@@ -4,7 +4,7 @@ import {WEAPONS, ARMOUR, SHIELD, POTION, buy, giveBack, hold, left, money, about
 const make = (tag, set = {}, ...kids) => { const e = Object.assign(document.createElement(tag), set); e.append(...kids); return e; };
 const NAMES = {hair: 'Hair', beard: 'Beard', horns: 'Horns', top: 'Top', bottom: 'Bottoms', shoes: 'Shoes', belt: 'Belt', hat: 'Hat', style: 'Class style'}, HORNS = {swept: 'Swept back', curled: 'Curled', short: 'Short'};
 export function menu(root, game) {
-  let all = saved(localStorage), at = -1, person = null, tab = 'Race', slot = 'style', colour = 'skin', words = {}, due = 0, sure = false, stall = 'Simple', fresh = true;
+  let all = saved(localStorage), at = -1, person = null, tab = 'Race', slot = 'style', colour = 'skin', words = {}, due = 0, sure = false, stall = 'Simple', fresh = true, mine = [], own = null;                     // mine: finished characters that belong to you alone; own: the one picked
   fetch(new URL('models/people/index.json', import.meta.url)).then(r => r.json()).then(d => { for (const s in d.slots) words[s] = Object.fromEntries(d.slots[s]); }).catch(() => {});
   const word = (s, v) => !v ? (s === 'shoes' ? 'Barefoot' : 'None') : s === 'horns' ? HORNS[v] : words[s]?.[v] || v;
   const button = (text, go, set = {}) => make('button', {type: 'button', textContent: text, onclick: go, ...set});
@@ -13,10 +13,13 @@ export function menu(root, game) {
   const chips = (list, now, pick, text) => make('div', {className: 'chips'}, ...list.map(v => { const b = button(text(v), () => pick(v)); b.setAttribute('aria-pressed', v === now); return b; }));
   const store = () => { try { keep(localStorage, all); return true; } catch { game.say('This browser would not save. Free some space or leave private mode.'); return false; } };
   function places() {
-    person = null; sure = false; if (at < 0) at = all.last; const who = all.people[at]; game.show(who || null);
+    person = null; sure = false; if (at < 0) at = all.last; const who = own ? null : all.people[at]; if (own) game.showOwn(own); else game.show(who || null);
     root.replaceChildren(make('h1', {textContent: 'Your characters'}), make('div', {className: 'places'}, ...all.people.map((p, i) => {
-      const b = button('', () => { at = i; sure = false; p ? places() : begin(); }, {className: 'place'}); b.setAttribute('aria-pressed', i === at && !!p); b.setAttribute('aria-label', p ? `${p.name}, ${RACES[p.race].name}` : `Place ${i + 1}: empty`);
-      if (p?.picture) b.append(make('img', {src: p.picture, alt: ''})); else b.append(make('i', {textContent: p ? '' : '+'})); b.append(make('b', {textContent: p ? p.name : 'Empty'}), make('small', {textContent: p ? RACES[p.race].name : ' '})); return b; })),
+      const b = button('', () => { at = i; own = null; sure = false; p ? places() : begin(); }, {className: 'place'}); b.setAttribute('aria-pressed', i === at && !!p && !own); b.setAttribute('aria-label', p ? `${p.name}, ${RACES[p.race].name}` : `Place ${i + 1}: empty`);
+      if (p?.picture) b.append(make('img', {src: p.picture, alt: ''})); else b.append(make('i', {textContent: p ? '' : '+'})); b.append(make('b', {textContent: p ? p.name : 'Empty'}), make('small', {textContent: p ? RACES[p.race].name : ' '})); return b; }), ...mine.map(c => {
+      const b = button('', () => { own = c; sure = false; places(); }, {className: 'place mine'}), face = kept(c); b.setAttribute('aria-pressed', c === own); b.setAttribute('aria-label', `${c.recipe.name}, yours alone`);
+      b.append(face ? make('img', {src: face, alt: ''}) : make('i', {textContent: '★'}), make('b', {textContent: c.recipe.name}), make('small', {textContent: 'Yours'})); return b; })),
+      own ? make('div', {className: 'foot'}, button('Enter the arena', () => enterOwn(own), {className: 'go'})) :
       who ? make('div', {className: 'foot'}, button('Enter the arena', () => enter(who), {className: 'go'}), button('Shop', () => begin(who, 'Shop')), button('Change', () => begin(who)), button(sure ? `Delete ${who.name} for good?` : 'Delete', () => { if (!sure) { sure = true; const f = root.querySelector('.bin'); f.textContent = `Delete ${who.name} for good?`; f.classList.add('sure'); return; } all.people[at] = null; if (all.last === at) all.last = -1; at = -1; store(); places(); }, {className: 'bin'}))
         : make('p', {textContent: 'Pick an empty place to make somebody.'}));
   }
@@ -49,11 +52,13 @@ export function menu(root, game) {
       make('div', {className: 'foot'}, fresh && tab !== 'Shop' ? button('Next: the shop', () => { tab = 'Shop'; workshop(); }, {className: 'go'}) : button('Enter the arena', () => enter(person), {className: 'go'})));
     if (was === tab) page.scrollTop = kept;
   }
+  const kept = c => { try { return localStorage.getItem('code-characters.face.' + c.file) || ''; } catch { return ''; } };
+  async function enterOwn(c) { if (!await game.showOwn(c)) return; try { localStorage.setItem('code-characters.face.' + c.file, game.picture()); } catch { /* no room: she keeps her star */ } root.hidden = true; game.enterOwn(c); }
   async function enter(p) {
     p.name = p.name.trim() || `${RACES[p.race].name} ${at + 1}`; cancelAnimationFrame(due); if (!await game.show(p)) return;
     p.picture = game.picture(); all = saved(localStorage); all.people[at] = structuredClone(p); all.last = at; store(); person = null; root.hidden = true; game.enter(p);
   }
   /** Remember what you had in your hand. */
   const held = id => { all = saved(localStorage); const p = all.people[all.last]; if (p) { p.gear = hold(p.gear, id); store(); } };
-  return {held, open() { all = saved(localStorage); at = -1; root.hidden = false; places(); }, places: PLACES};
+  return {held, mine(list) { mine = list; }, open() { all = saved(localStorage); at = -1; root.hidden = false; places(); }, places: PLACES};
 }

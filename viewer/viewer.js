@@ -538,6 +538,12 @@ const game = {
     if (!p) { forget(hero); hero = null; person = null; blank(); say('Pick a place.'); return true; }
     try { const m = await dress(p); if (n !== asked) { forget(m); return false; } forget(hero); hero = m; person = p; me.stats = commonerStats(p); me.hp = me.stats.hp; ready_(p, m); me.tall = tall = p.body.height / .95; say(p.name || 'A commoner. Drag to turn them round.'); return true; } catch (e) { say('Could not put this character together: ' + e.message); return false; }
   },
+  /** A finished character that is yours alone: she comes as she is, with what she carries. */
+  async showOwn(c) {
+    game.show(null); const n = asked; say('Loading…');
+    try { const m = await load(c.file); if (n !== asked) { forget(m); return false; } hero = m; me.stats = c.stats; me.hp = c.stats.hp; me.slow = 1; me.close = 0; me.potions = 0; me.loads = {}; me.tall = tall = tallOf(c.recipe); say(`${c.recipe.name}. Drag to turn her round.`); return true; } catch (e) { say('Could not load this character: ' + e.message); return false; }
+  },
+  enterOwn(c) { document.body.classList.remove('menu'); me.hp = me.stats.hp; me.air = FULL; me.act = null; $('strike').hidden = false; rebuild(); cam.way = me.way + Math.PI; cam.tip = .36; say(`${c.recipe.name} is in the farmyard, with her ${c.stats.weapon.split(',')[0].toLowerCase()} and True Strike.`); },
   dye(p) { if (hero?.basis) tinted(hero, p); },
   picture() { draw(); const c = gl.canvas, o = document.createElement('canvas'), h = c.height * .92, w = h * .8, mid = c.width * (1 - $('menu').offsetWidth / innerWidth) / 2; o.width = 96; o.height = 120; o.getContext('2d').drawImage(c, mid - w / 2, c.height * .04, w, h, 0, 0, 96, 120); return o.toDataURL('image/jpeg', .8); },
   enter(p) { person = p; document.body.classList.remove('menu'); me.stats = commonerStats(p); me.hp = me.stats.hp; me.air = FULL; me.act = null; rebuild(); for (const w of p.gear.weapons) piece('weapon-' + w).catch(() => {}); cam.way = me.way + Math.PI; cam.tip = .36; say(`${p.name} is in the farmyard, with ${me.stats.weapon === 'fists' ? 'bare hands' : `a ${me.stats.weapon}`}. The goblins live where the smoke is. ${matchMedia('(pointer:coarse)').matches ? 'Stick to walk, drag to look.' : 'Click to play. The mouse looks around and picks the side, left button swings, right button blocks, F kicks, Shift dodges, Space jumps, X changes weapon, Q drinks.'}`); },
@@ -616,7 +622,7 @@ async function start() {
   programs(); const code = await fetch(new URL('arena.wasm', base)); if (!code.ok) return say('The arena could not be loaded.'); arena = await A.rules(await code.arrayBuffer()); build(settings());
   const placed = Promise.all(A.MODELS.map(async n => { const m = await load('places/' + n).catch(() => null); if (m) { stock[n] = m; furnish(); } }));
   const r = await fetch(new URL('models/index.json', base)); if (!r.ok) return say('No characters yet. Run: python -m code_characters');
-  const all = await r.json(); cast = all.filter(c => !c.wild); wild = all.filter(c => c.recipe.kind === 'goblin');
+  const all = await r.json(); cast = all.filter(c => !c.wild); wild = all.filter(c => c.recipe.kind === 'goblin'); people.mine(all.filter(c => c.mine));
   const want = new URLSearchParams(location.search).get('character'), first = Math.max(0, cast.findIndex(c => c.file === (want || 'hooble'))); requestAnimationFrame(step); if (want) await choose(first); else people.open(); if (came) say(`${came} character${came > 1 ? 's' : ''} moved in.`); await placed;
 }
 window.viewer = {sights, loading, people, game, wield, hut: () => hut, smash, stock: () => stock, dress, person: () => person, kick, dodge, draw, hero: () => hero, advance, weapon, reach, swing, guard, turn, free, play, begin, stop, release, strike, card, effects, mark: () => mark, me, mob, spawn, shoo, shots, drink, cam, keys, stick, jump, choose, state: () => ({triangles: hero && hero.triangles, places: Object.keys(stock).length}), map: () => map, again, arena: () => arena, arenaPanel, settings};

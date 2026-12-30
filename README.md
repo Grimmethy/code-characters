@@ -35,6 +35,8 @@ Under Clothes there is an outfit for each of the twelve classes of the open rule
 
 The goblin hovel has 27 hit points and armour class 11, a big sturdy thing in the open rules. It comes apart in eight pieces, and an angry goblin runs out when you hit it. Once it is down no more goblins come; *Arena, New layout* or entering again puts up a new one. The rules are in `viewer/hut.mjs`.
 
+**A character for one person:** put `{"character": ["login"]}` in `~/.config/code-characters/owned.json` and share the game with `tailscale serve`. `serve.py` then gives that model and its card only to that login; everybody else gets neither.
+
 **On your phone's home screen:** serve `viewer/` from an `https` address, open it in Chrome and choose *Add to Home screen*. It then opens full screen and sideways, like an app. Characters are kept per address; to take them to a new one, open the old address with `?to=https://the-new-one/index.html` and press the button.
 
 ## Make your own
