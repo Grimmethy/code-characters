@@ -368,7 +368,7 @@ function begin() { if (!play.on) { play.on = true; cam.tip = Math.max(cam.tip, .
 function stop() { play.on = play.free = play.back = false; keys.clear(); guard(null); release(); if (document.pointerLockElement) document.exitPointerLock(); }
 function turn(dx, dy, much = .0028) {
   cam.way -= dx * much; cam.tip = Math.max(-.12, Math.min(1.2, cam.tip + dy * much * .7)); if (play.free) return;
-  const now = performance.now(), k = Math.exp(-(now - trail.at) / 90); trail.at = now; trail.x = trail.x * k + dx; trail.y = trail.y * k + dy; play.side = stored(play.side, trail.x, trail.y);
+  const now = performance.now(), k = Math.exp(-(now - trail.at) / 160); trail.at = now; trail.x = trail.x * k + dx; trail.y = trail.y * k + dy; play.side = stored(play.side, trail.x, trail.y, 8);
 }
 const free = on => { if (on === play.free || !play.on) return; play.free = on; play.back = !on; };
 function pad(b, start, change, end) {                                  // a tap uses the last side; a flick right, left or up picks one
@@ -385,12 +385,15 @@ addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys.delete(k); 
 { const s = $('stick'), knob = s.firstElementChild, move = e => { const r = s.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const l = Math.max(1, Math.hypot(x, y)); stick.x = x / l; stick.y = y / l; knob.style.transform = `translate(${stick.x * 34}px,${stick.y * 34}px)`; }, end = () => { stick.x = stick.y = 0; knob.style.transform = ''; };
   s.onpointerdown = e => { s.setPointerCapture(e.pointerId); move(e); }; s.onpointermove = e => { if (s.hasPointerCapture(e.pointerId)) move(e); }; s.onpointerup = s.onpointercancel = end; }
 { const c = $('view'), down = new Map(); let gap = 0;
-  let bare = false; const lock = () => { const no = () => { bare = true; }; try { const p = c.requestPointerLock(); if (p) p.catch(no); } catch { no(); } };                    // bare: the browser will not hold the mouse, so use it as it is
+  // The browser holds the mouse while you play. It can refuse (window not in front, or just after Esc), so every click asks again until it does; meanwhile the loose mouse still steers.
+  const held = () => document.pointerLockElement === c; let had = false;
+  const refused = e => { if (held() || !play.on) return; if (e && e.name) play.refused = `${e.name}: ${e.message}`; else play.refused ||= 'refused'; say('The browser did not lock the mouse. Click once more.'); };
+  const lock = () => { try { const p = c.requestPointerLock(); if (p) p.catch(refused); } catch (e) { refused(e); } };
   c.addEventListener('touchstart', e => e.preventDefault(), {passive: false}); c.oncontextmenu = e => e.preventDefault();
-  c.onmousedown = e => { e.preventDefault(); if (!play.on || !(document.pointerLockElement || bare)) { begin(); lock(); return; } if (e.button === 0) swing(); if (e.button === 2) guard(play.side); };
+  c.onmousedown = e => { e.preventDefault(); const fresh = !play.on; if (!held()) lock(); if (fresh) { begin(); return; } if (e.button === 0) swing(); if (e.button === 2) guard(play.side); };
   addEventListener('mouseup', e => { if (e.button === 0) release(); if (e.button === 2) guard(null); });
-  addEventListener('mousemove', e => { if (play.on && (document.pointerLockElement === c || (bare && e.target === c))) turn(e.movementX, e.movementY); });
-  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && !bare) stop(); }); document.addEventListener('pointerlockerror', () => { bare = true; });
+  addEventListener('mousemove', e => { if (play.on && (held() || e.target === c)) turn(e.movementX, e.movementY); });
+  document.addEventListener('pointerlockchange', () => { if (held()) { had = true; play.refused = null; say('Mouse locked. Esc gives it back.'); } else if (had) { had = false; stop(); say('Click to play.'); } }); document.addEventListener('pointerlockerror', () => refused());
   c.onpointerdown = e => { if (e.pointerType === 'mouse') return; touch(); c.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; };
   c.onpointermove = e => { const a = down.get(e.pointerId); if (!a) return; if (down.size === 1) { turn(e.clientX - a[0], e.clientY - a[1], .007); } down.set(e.pointerId, [e.clientX, e.clientY]); if (down.size === 2) { const [p, q] = [...down.values()], d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (gap) zoom(gap / d); gap = d; } };
   c.onpointerup = c.onpointercancel = e => { down.delete(e.pointerId); gap = 0; }; const zoom = f => { cam.far = Math.max(1.3, Math.min(4.2, cam.far * f)); }; c.addEventListener('wheel', e => { zoom(Math.exp(e.deltaY * .001)); e.preventDefault(); }, {passive: false}); }
