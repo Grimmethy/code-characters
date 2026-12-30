@@ -134,6 +134,16 @@ Esc gives the mouse back. You always face where the camera looks, so keep your a
 - Dexterity makes the circle smaller and quicker to settle; strength lets you hold a bow longer.
 - On a phone the view slows down while the circle is over a goblin. That is all the help there is.
 
+### Goblin archers
+
+![A goblin archer about to shoot: the red ring says its aim is steady](docs/archer.jpg)
+
+About one goblin in three comes out with a bow. It keeps its distance and aims by the same rules as you, with a crooked bow that is slower, weaker and less exact.
+
+- A yellow ring closes round an archer while it draws, and turns red just before it lets go.
+- Keep moving sideways and the arrow goes past. A guard turned towards the archer stops it; from behind it does not.
+- Hit an archer while it draws and it loses the shot.
+
 The rules are in [viewer/aim.mjs](viewer/aim.mjs), apart from the page, so that goblins and spells can use them too.
 - Goblins flinch, run off waving their arms, and drop when their hit points are gone. They also attack: weapon up, run in, strike.
 - **A red mark shows the side** a goblin's blow is coming from. Guard that side to stop it. The more perceptive your character is (Wisdom), the sooner you see the mark. At 0 hit points you fall over, and get up again after a moment.

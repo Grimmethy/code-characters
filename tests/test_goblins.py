@@ -43,6 +43,12 @@ class Goblins(unittest.TestCase):
             near = head[(np.abs(head[:, 0]) < 3) & (head[:, 2] < 31) & (head[:, 2] > 25)]
             self.assertLess(near[:, 1].min(), -10, name)
 
+    def test_only_a_goblin_that_asks_gets_a_bow(self):
+        from code_characters.stats import stats
+        self.assertFalse(any(stats(dict(kind="goblin", seed=i)).get("shot") for i in range(80)))
+        s = stats(dict(kind="goblin", seed=101, holds="bow"))
+        self.assertEqual((s["shot"], s["weapon"], s["sides"]), ("arrow", "crooked bow", 4))
+
     def test_unknown_part_is_refused(self):
         with self.assertRaisesRegex(ValueError, "unknown hat: fez"):
             G.goblin(dict(hat="fez"), .2)

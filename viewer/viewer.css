@@ -54,3 +54,5 @@ body.touch.ranged #jump{grid-area:2/1}body.touch.ranged #dodge{grid-area:2/3}bod
 #thumb{position:fixed;width:116px;height:116px;margin:-58px;border:2px solid #fffdf7;border-radius:50%;box-shadow:0 0 0 1.5px #0006;pointer-events:none;z-index:5}#thumb i{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px;border-radius:50%;background:#fffdf7;opacity:.85}
 #life{--mana:100%}#life b{display:none;position:absolute;left:4px;right:4px;top:-23px;height:7px;border-radius:4px;background:linear-gradient(90deg,#4f8fe8 var(--mana),#0006 var(--mana));box-shadow:0 0 0 1px #fffdf7}#life.mage b{display:block}
 #strike{background:#6d6047;border-color:#4d432f}#strike small{display:block;font-size:11px;font-weight:500;opacity:.9}#strike.on{background:#c98a10;border-color:#fff3c4;box-shadow:0 0 12px #ffd75e}
+/* An archer is aiming at you: the ring closes as its aim steadies, and turns red just before it lets go. */
+.warn.bow{width:var(--d);height:var(--d);border:4px solid #ffe08a;border-radius:50%;box-shadow:0 0 0 1.5px #0008,inset 0 0 0 1.5px #0008;box-sizing:border-box}.warn.bow.now{border-color:#ff4a30}

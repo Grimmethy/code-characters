@@ -45,6 +45,7 @@ export const SOUNDS = {
   crash: (c, o, t) => { for (let i = 0; i < 9; i++) SOUNDS.wood(c, o, t + i * i * .013, {power: 1}); rush(c, o, t, 'lowpass', 1400, 90, .7, [[.05, .9], [1.1, 0]]); },
   kick: (c, o, t) => { tone(c, o, t, 130, 48, .18, 1); rush(c, o, t, 'lowpass', 1200, 200, .7, [[.003, .7], [.07, 0]]); },
   bow: (c, o, t) => { tone(c, o, t, 310, 120, .16, .6, 'triangle'); rush(c, o, t, 'bandpass', 2600, 900, 1.2, [[.02, .6], [.18, 0]]); },
+  draw: (c, o, t) => { for (let i = 0; i < 7; i++) rush(c, o, t + i * .07 + (i % 3) * .012, 'bandpass', 700 + i * 90, 500 + i * 80, 7, [[.004, .5], [.035, 0]]); },
   crossbow: (c, o, t) => { SOUNDS.block(c, o, t); SOUNDS.bow(c, o, t + .01); },
   spell: (c, o, t) => [660, 990, 1320].forEach((f, i) => tone(c, o, t + i * .05, f, f * 1.02, .3, .2)),
   chuckle: (c, o, t, {pitch = 200}) => speak(c, o, t, [[1, 'h', 'e', .17, 1, .95], [1, 'e', 'e', .16, .97, .9], [1, 'e', 'e', .16, .92, .85], [1, 'e', 'a', .3, .88, .68]], {pitch: pitch * .85, rough: .4}),

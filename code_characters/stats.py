@@ -11,7 +11,7 @@ ARMOUR = dict(sack=10, overalls=10, vest=11, scrap=13)           # before dexter
 METAL = ("pot", "helm", "bucket")                                # hats that help: +1
 #          name, sides of the die, may use dexterity
 WEAPONS = dict(club=("club", 4, False), fork=("giant fork", 6, False), spear=("spear", 6, False), torch=("torch", 4, False),
-               sword=("chipped scimitar", 6, True), femur=("thigh bone", 4, False), fish=("yesterday's fish", 4, False),
+               sword=("chipped scimitar", 6, True), femur=("thigh bone", 4, False), fish=("yesterday's fish", 4, False), bow=("crooked bow", 4, True),
                tulip=("Tulip, a mace", 6, False), staff=("staff", 6, False), spoon=("wooden spoon", 4, False), lute=("lute", 4, False))
 
 
@@ -37,4 +37,4 @@ def stats(recipe):
         hp, ac = 8 + mod(s["con"]), 12 + mod(s["dex"])
     name, sides, light = WEAPONS[k.get("holds") or k.get("weapon") or "tulip"]
     best = max(mod(s["str"]), mod(s["dex"])) if light else mod(s["str"])
-    return dict(s, hp=hp, ac=ac, weapon=name, sides=sides, bonus=best, hit=best + 2, metal=k.get("hat") in METAL)
+    return dict(s, hp=hp, ac=ac, weapon=name, sides=sides, bonus=best, hit=best + 2, metal=k.get("hat") in METAL, **(dict(shot="arrow") if k.get("holds") == "bow" else {}))

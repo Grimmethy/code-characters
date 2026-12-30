@@ -40,6 +40,8 @@ def main(a):
     os.makedirs(a.out, exist_ok=True)
     todo = {os.path.basename(n).replace(".json", ""): recipe(n) for n in a.names or names()}
     wild = {} if a.names else {f"goblin-{i}": dict(kind="goblin", name=f"Goblin {i}", seed=i) for i in range(1, a.goblins + 1)}
+    if wild:
+        wild.update({f"archer-{i}": dict(kind="goblin", name=f"Archer {i}", seed=100 + i, holds="bow") for i in range(1, 5)})
     todo.update(wild)
     jobs = [(n, r, os.path.join(a.out, n + ".glb"), a.detail * (.75 if n in wild else 1)) for n, r in todo.items()]
     # whoever carries a tulip can put it away and hold something from the shop

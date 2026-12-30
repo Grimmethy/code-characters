@@ -127,10 +127,11 @@ const crowd = () => { const n = mob.filter(g => !g.leaving && g.hp > 0).length; 
 async function spawn(sent = true) {                                   // sent: this one comes straight for you. The others stay near the hovel until they see you
   if (inMenu() || !map || !hut.hp) return;
   if (!wild.length) return say('There are no goblins built yet.');
-  const who = wild[Math.floor(Math.random() * wild.length)]; coming++; if (!models.has(who.file)) models.set(who.file, load(who.file));
+  const bows = wild.filter(w => w.stats.shot), some = bows.length && Math.random() < .35 && mob.filter(g => g.hp > 0 && g.stats.shot).length < 2 ? bows : wild.filter(w => !w.stats.shot), who = some[Math.floor(Math.random() * some.length)]; coming++; if (!models.has(who.file)) models.set(who.file, load(who.file));
   try {
-    const m = await models.get(who.file), [hx, hz] = map.den, [dx, dz] = map.door, x = hx + (dx - hx) * .45, z = hz + (dz - hz) * .45; if (inMenu() || !hut.hp) return;
-    mob.push({m, tall: tallOf(who.recipe), x, z, y: arena.ground(x, z), way: Math.atan2(dx - hx, dz - hz), through: 'out', hunts: sent === true, sent: sent === true, speed: .6, idle: chance(0, 2), run: chance(0, .6), act: null, t: 0, fear: 0, sink: 0, name: who.recipe.name, stats: who.stats, hp: who.stats.hp, wait: 0, goal: null, rage: chance(2.5, 6), nerve: chance(.7, 1.3), air: FULL, rest: 0, open: 0, slow: .5}); if (sent) say(`${who.recipe.name} comes out of the hovel.`);         // slow: goblins swing slowly enough for you to answer
+    const m = await models.get(who.file); if (who.stats.shot) { for (const n of ['attack', 'attackL', 'attackH']) m.clips[n] = m.clips.attackB; if (!shots.models.arrow) shots.models.arrow = load('people/shot-arrow').then(a => { shots.models.arrow = a; }); }
+    const [hx, hz] = map.den, [dx, dz] = map.door, x = hx + (dx - hx) * .45, z = hz + (dz - hz) * .45; if (inMenu() || !hut.hp) return;
+    mob.push({m, tall: tallOf(who.recipe), x, z, y: arena.ground(x, z), way: Math.atan2(dx - hx, dz - hz), through: 'out', hunts: sent === true, sent: sent === true, speed: .6, idle: chance(0, 2), run: chance(0, .6), act: null, t: 0, fear: 0, sink: 0, name: who.recipe.name, stats: who.stats, hp: who.stats.hp, wait: 0, goal: null, rage: chance(2.5, 6), nerve: chance(.7, 1.3), air: FULL, rest: 0, open: 0, slow: .5}); if (sent) say(`${who.recipe.name} comes out of the hovel${who.stats.shot ? ' with a bow' : ''}.`);         // slow: goblins swing slowly enough for you to answer
   } catch (e) { models.delete(who.file); say('That goblin got lost: ' + e.message); } finally { coming--; }
 }
 const shoo = () => { for (const g of mob) if (g.hp > 0) { g.leaving = true; g.goal = null; } crowd(); };
@@ -209,7 +210,7 @@ function boot() {
 }
 /** A goblin sees the swing coming. Quick ones react sooner, wise ones read the side better. */
 function notice(g) {
-  if (g.open || g.air < COST.goblinBlock) return;                       // off balance, or too tired to lift it
+  if (g.open || g.stats.shot || g.air < COST.goblinBlock) return;                       // off balance, or too tired to lift it
   const m = n => Math.floor((g.stats[n] - 10) / 2); if (Math.random() > .72 + .05 * m('dex')) return;
   const right = facing[me.from], wrong = ['R', 'L', 'H'].filter(v => v !== right); g.plan = {in: Math.max(.02, chance(.03, .24) - .02 * m('dex')), side: Math.random() < .68 + .07 * m('wis') ? right : wrong[Math.floor(Math.random() * 2)]};
 }
@@ -245,10 +246,41 @@ function suffer(g, u) {
     const quick = parried(me.t); if (quick) g.open = OPEN; else tire(me, COST.stopped); hear(quick ? 'parry' : 'block', g); cry(g, shout(quick ? 'parry' : 'blocked'), quick ? [.10, .55, .50] : [.25, .42, .62], facing[g.from]); say(quick ? `Perfect timing: ${g.name} is wide open. Your next swing rolls two dice.` : `You block ${g.name}.`); shove(me, a, .06); act(g, 'hurt'); shove(g, a + Math.PI, .2); return;
   }
   const closing = (g.rush[0] - (me.vx || 0)) * Math.sin(a) + (g.rush[1] - (me.vz || 0)) * Math.cos(a), r = attack(by, me.stats, {force: force(0, sweet(u), closing)});
-  me.hp = Math.max(0, me.hp - r.damage); pop(me, r.damage, tall); shove(me, a, r.clean ? .2 : .06); hear(r.crit ? 'crit' : r.clean ? 'hit' : 'clank'); if (r.clean) hear('oof', me, {wait: .06}); cry(g, shout(r.clean ? 'ouch' : 'glancing'), r.clean ? [.70, .10, .10] : [.58, .46, .34], facing[g.from]); say(`${g.name} hits you: ${words(r, by, me.stats)}`);
+  wound(g, r, a);
+}
+/** You are hurt, by a blow or by an arrow. */
+function wound(g, r, a, arrow = false) {
+  const by = g.stats; me.hp = Math.max(0, me.hp - r.damage); pop(me, r.damage, tall); shove(me, a, r.clean ? .2 : .06); hear(r.crit ? 'crit' : r.clean ? 'hit' : 'clank'); if (r.clean) hear('oof', me, {wait: .06}); (arrow ? banner : cry.bind(null, g))(shout(r.clean ? 'ouch' : 'glancing'), r.clean ? [.70, .10, .10] : [.58, .46, .34], arrow ? 'H' : facing[g.from]); say(`${g.name} ${arrow ? 'shoots' : 'hits'} you: ${words(r, by, me.stats)}`);
   $('hurt').className = ''; void $('hurt').offsetWidth; $('hurt').className = r.clean ? 'hard' : 'soft';
   if (!me.hp) { me.hold = false; play.guard = null; act(me, 'die'); say(`${g.name} knocked you down. Up again in a moment.`); for (const o of alive()) { o.hold = false; act(o, 'jump'); } }
   else if (r.clean) { me.hold = false; act(me, 'hurt'); }
+}
+// ---- goblins with a bow. They aim by the same rules as you: steady when they stand still, worse when they have just moved, and the shot falls somewhere in their circle
+const BOW = {...KINDS.shortbow, draw: .9, best: .06, v: 11}, WEAK = .45, READY = .075;     // a crooked bow: slower to draw, never very exact, less than half as hard as yours, and the arrow slow enough to step aside
+const steady = g => spread(BOW, g.held, g.sway || 0, g.stats), sees = (g, h = g.tall * .75) => A.clear(big, [g.x, g.y + h, g.z], [me.x, (me.y || 0) + tall * .6, me.z]) >= 1;
+/** What an archer does next, or nothing when it does what every goblin does. */
+function archer(g, dt, near, look) {
+  g.sway = unsettle(BOW, g.sway || 0, Math.hypot(g.vx || 0, g.vz || 0), dt ? Math.abs(reach(look - (g.saw ?? look))) / dt : 0, dt, g.stats); g.saw = look;
+  if (isSwing(g)) {
+    if (!g.hold) return [g.look, 0]; if (me.hp <= 0 || g.held > 5 || !sees(g)) { g.hold = false; g.act = null; g.rage = chance(.8, 2); return [look, 0]; }
+    if (g.held > BOW.draw + g.wind && (steady(g) < READY || g.held > 2.6)) { g.power = might(BOW, g.held); g.wide = steady(g); g.look = look; g.hold = g.sent_ = false; g.rush = [0, 0]; g.step = 0; tire(g, COST.goblinSwing, 1.2); g.rage = chance(1.6, 3.6); }
+    return [look, 0];
+  }
+  if (me.hp <= 0 || !g.hunts || g.scared || g.flee || g.leaving || g.through || g.act || g.open) return null;
+  if (near < 1.8 && !stands(g)) return null;                           // too close: the timid ones run
+  if (near < 9 && (g.rage -= dt) < 0 && g.air >= COST.goblinSwing && sees(g)) { ready(g, 'R'); g.wind = chance(.35, .9); g.goal = null; g.coming = false; hear('draw', g); return [look, 0]; }
+  if (near > 7.5 || !sees(g)) { g.goal = [me.x, me.z]; g.coming = true; return null; }
+  if (near < 3 && !g.goal) { const a = look + Math.PI + chance(-.6, .6); g.goal = spot(me.x + Math.sin(a) * 5.5, me.z + Math.cos(a) * 5.5); g.coming = false; return null; }
+  if (g.coming) { g.coming = false; g.goal = null; } if (!g.goal) return [look, 0]; return null;
+}
+function shoot(g) {
+  const from = weapon(g, g.m, [[g.act, g.t, 1]])[0], to = [me.x, (me.y || 0) + tall * .55, me.z], v = BOW.v * (.5 + .5 * (g.power + .5) / 1.5), time = Math.hypot(...sub(to, from)) / v; to[1] += DROP * time * time / 2; const d = sub(to, from), l = Math.hypot(...d); g.sent_ = true;
+  shots.push({kind: 'arrow', by: g, at: from, v: bend(d.map(q => q / l), ...scatter(g.wide)).map(q => q * v), t: 0, left: 16, power: g.power, stuck: 0}); hear('bow', g);
+}
+/** An arrow has reached you. A guard turned towards it stops it, whichever side you hold. */
+function pierce(s) {
+  const g = s.by, a = Math.atan2(s.v[0], s.v[2]); if (isBlock(me) && me.t > .1 && Math.abs(reach(a + Math.PI - me.way)) < 1) { tire(me, COST.stopped); hear('block'); banner(shout('blocked'), [.25, .42, .62], 'H'); say(`You stop ${g.name}'s arrow.`); return; }
+  wound(g, attack(g.stats, me.stats, {force: WEAK * force(s.power, 1, 0)}), a, true);
 }
 const shove = (g, a, by) => { g.px = Math.sin(a) * by * 6; g.pz = Math.cos(a) * by * 6; };
 /** True Strike is a switch. While it is on, every swing or shot takes a little mana and rolls two dice. */
@@ -274,8 +306,9 @@ function fly(dt) {
   for (let i = shots.length; i--;) {
     const s = shots[i]; if (s.stuck) { if ((s.stuck -= dt) <= 0) shots.splice(i, 1); continue; }
     const from = s.at, to = from.map((q, k) => q + s.v[k] * dt), wall = A.clear(big, from, to); if (wall < 1) for (let k = 0; k < 3; k++) to[k] = from[k] + (to[k] - from[k]) * wall;
-    const hit = alive().find(g => touches([from[0], from[1] - g.y, from[2]], [to[0], to[1] - g.y, to[2]], g, s.kind === 'net' ? .3 : .06)); s.at = to; s.v[1] -= DROP * dt; s.left -= Math.hypot(to[0] - from[0], to[2] - from[2]);
-    if (hit) { shots.splice(i, 1); if (s.kind === 'net') snare(hit); else land(hit, HIT, s); } else if (wall < 1 && hut.hp > 0 && Math.hypot(to[0] - hut.x, to[2] - hut.z) < 1.2) { s.stuck = s.kind === 'net' ? 4 : .6; if (s.kind === 'net') say('The net hangs on the hovel. It does not mind.'); else land(hut, HIT, s); } else if (wall < 1 || to[1] < arena.ground(to[0], to[2]) + .02) s.stuck = 4; else if (s.left < 0) s.v[1] -= 30 * dt;          // spent: it falls
+    if (s.by && me.hp > 0 && touches([from[0], from[1] - (me.y || 0), from[2]], [to[0], to[1] - (me.y || 0), to[2]], me, .05)) { shots.splice(i, 1); pierce(s); continue; }
+    const hit = !s.by && alive().find(g => touches([from[0], from[1] - g.y, from[2]], [to[0], to[1] - g.y, to[2]], g, s.kind === 'net' ? .3 : .06)); s.at = to; s.v[1] -= DROP * dt; s.left -= Math.hypot(to[0] - from[0], to[2] - from[2]);
+    if (hit) { shots.splice(i, 1); if (s.kind === 'net') snare(hit); else land(hit, HIT, s); } else if (!s.by && wall < 1 && hut.hp > 0 && Math.hypot(to[0] - hut.x, to[2] - hut.z) < 1.2) { s.stuck = s.kind === 'net' ? 4 : .6; if (s.kind === 'net') say('The net hangs on the hovel. It does not mind.'); else land(hut, HIT, s); } else if (wall < 1 || to[1] < arena.ground(to[0], to[2]) + .02) s.stuck = 4; else if (s.left < 0) s.v[1] -= 30 * dt;          // spent: it falls
   }
 }
 const aimed = s => { const [x, y, z] = s.v, a = Math.atan2(x, z) / 2, b = Math.atan2(y, Math.hypot(x, z)) / 2; return mul(pose([0, Math.sin(a), 0, Math.cos(a)], s.at), pose([-Math.sin(b), 0, 0, Math.cos(b)], [0, 0, 0])); };
@@ -360,7 +393,7 @@ function fight(dt) {
   if (!me.act && play.guard) guard(play.guard);
   if (isBlock(me)) me.t = play.guard ? Math.min(me.t, .5) : Math.max(me.t, .88);
   if (me.hp <= 0 && me.act === 'die' && me.t > hero.clips.die.length + 1.8) { me.hp = me.stats.hp; me.mana = MANA.full; me.air = FULL; act(me, 'jump'); for (const g of mob) g.rage = chance(4, 8); Object.assign(me, {x: 0, z: 0, y: 0, ox: 0, oz: 0}); me.potions = person?.gear.potions || 0; for (const g of mob) g.hunts = g.sent; say('You wake up in the farmyard.'); }
-  for (const g of alive()) if (isSwing(g)) { carry(g, g.m, dt); sweep(g, g.m, me.hp > 0 ? [me] : [], (_, u) => suffer(g, u)); }
+  for (const g of alive()) if (isSwing(g)) { carry(g, g.m, dt); if (g.stats.shot) { if (!g.hold && !g.sent_ && g.t >= .3 * g.m.clips[g.act].length) shoot(g); continue; } sweep(g, g.m, me.hp > 0 ? [me] : [], (_, u) => suffer(g, u)); }
   for (const g of [me, ...mob]) if (g.px || g.pz) { g.x += g.px * dt; g.z += g.pz * dt; const k = Math.exp(-6 * dt); g.px *= k; g.pz *= k; }
   for (const g of mob) {
     if (g.plan && (g.plan.in -= dt) < 0) { if (g.hp > 0 && (!g.act || g.act === 'jump') && !g.scared) { act(g, 'block' + g.plan.side); g.goal = null; } g.plan = null; }
@@ -387,10 +420,10 @@ function compass(e, side, look) {
   if (e.dataset.side !== side) e.dataset.side = side; if (e.dataset.look !== look) e.dataset.look = look;
 }
 function warn(g, view, W, H) {                                         // the side a goblin's blow is coming from. The more perceptive you are, the sooner you see it
-  const on = g.hp > 0 && isSwing(g) && g.t < HIT * g.m.clips[g.act].length && far(g) < sight(me.stats.wis);
+  const on = g.hp > 0 && isSwing(g) && (g.stats.shot ? g.hold && me.hp > 0 : g.t < HIT * g.m.clips[g.act].length && far(g) < sight(me.stats.wis));
   if (!on) { if (g.warn) { g.warn.remove(); g.warn = null; } return; }
   if (!g.warn) { g.warn = document.createElement('div'); g.warn.className = 'warn'; $('tags').append(g.warn); }
-  compass(g.warn, facing[g.from], g.hold && !g.tell ? '' : 'now'); const y = g.y + g.tall * .62, w = view[3] * g.x + view[7] * y + view[11] * g.z + view[15]; let a = (view[0] * g.x + view[4] * y + view[8] * g.z + view[12]) / Math.abs(w), b = (view[1] * g.x + view[5] * y + view[9] * g.z + view[13]) / Math.abs(w);
+  if (g.stats.shot) { const w = steady(g), c = 'warn bow' + (w < READY ? ' now' : ''); if (g.warn.className !== c) g.warn.className = c; g.warn.style.setProperty('--d', (20 + 300 * w).toFixed(0) + 'px'); } else compass(g.warn, facing[g.from], g.hold && !g.tell ? '' : 'now'); const y = g.y + g.tall * .62, w = view[3] * g.x + view[7] * y + view[11] * g.z + view[15]; let a = (view[0] * g.x + view[4] * y + view[8] * g.z + view[12]) / Math.abs(w), b = (view[1] * g.x + view[5] * y + view[9] * g.z + view[13]) / Math.abs(w);
   if (w < .2 || Math.abs(a) > .9) { a = a < 0 ? -.9 : .9; b = 0; }                                                       // out of view: at the edge of the screen on that side
   g.warn.style.transform = `translate(${(a * .5 + .5) * W}px,${(.5 - Math.max(-.7, Math.min(.7, b)) * .5) * H}px) translate(-50%,-50%)`;
 }
@@ -450,8 +483,9 @@ function think(g, dt) {
   if (g.hp <= 0) return [null, 0];
   const dx = g.x - me.x, dz = g.z - me.z, near = Math.hypot(dx, dz);
   if (g.open) return [null, 0];
+  if (g.stats.shot) { const does = archer(g, dt, near, Math.atan2(-dx, -dz)); if (does) return does; }
   if (isSwing(g)) return raid(g, dt, near, Math.atan2(-dx, -dz));
-  if (me.hp > 0 && !g.leaving && !g.scared && !g.flee && near < 4 && (g.rage -= dt) < 0 && !g.act && !g.plan && g.air >= COST.goblinSwing) { ready(g, 'RLH'[Math.floor(Math.random() * 3)]); g.wind = chance(.7, 1.3); g.goal = null; return [Math.atan2(-dx, -dz), 0]; }
+  if (!g.stats.shot && me.hp > 0 && !g.leaving && !g.scared && !g.flee && near < 4 && (g.rage -= dt) < 0 && !g.act && !g.plan && g.air >= COST.goblinSwing) { ready(g, 'RLH'[Math.floor(Math.random() * 3)]); g.wind = chance(.7, 1.3); g.goal = null; return [Math.atan2(-dx, -dz), 0]; }
   if (g.through) {                                                     // in the doorway
     const [ax, az] = g.through === 'out' ? map.door : map.den; if (Math.hypot(ax - g.x, az - g.z) < (g.through === 'out' ? .15 : .55)) { if (g.through === 'in') g.gone = true; g.through = null; g.next = null; } return [Math.atan2(ax - g.x, az - g.z), g.leaving ? 1.2 : .8];
   }
@@ -459,8 +493,8 @@ function think(g, dt) {
   else if (!g.scared && !g.act && (g.flee || (near < .95 * g.nerve && me.speed > .5 && me.hp > 0 && !stands(g)))) { const a = Math.atan2(dx, dz) + chance(-.7, .7), r = g.flee ? chance(4, 6) : chance(2.5, 4); g.goal = spot(me.x + Math.sin(a) * r, me.z + Math.cos(a) * r); g.scared = true; g.flee = 0; g.wait = 0; g.hunts = true; }
   else if (!g.scared) {
     if (!g.hunts && near < SEES && me.hp > 0) { g.hunts = true; g.goal = null; g.wait = 0; } else if (g.hunts && !g.sent && near > LOST) { g.hunts = false; g.goal = null; }
-    if (g.hunts && near > 4) { g.goal = [me.x, me.z]; g.coming = true; } else if (g.coming) { g.coming = false; g.goal = null; g.wait = 0; }
-    if (!g.goal && (g.wait -= dt) < 0) { const a = chance(0, 6.28), r = g.hunts ? chance(1.1, 2.6) : chance(.5, 4), [x, z] = g.hunts ? [me.x, me.z] : map.door; g.goal = spot(x + Math.sin(a) * r, z + Math.cos(a) * r); }
+    if (g.stats.shot && g.hunts) { /* it keeps its distance: see archer() */ } else if (g.hunts && near > 4) { g.goal = [me.x, me.z]; g.coming = true; } else if (g.coming) { g.coming = false; g.goal = null; g.wait = 0; }
+    if (!g.goal && !(g.stats.shot && g.hunts) && (g.wait -= dt) < 0) { const a = chance(0, 6.28), r = g.hunts ? chance(1.1, 2.6) : chance(.5, 4), [x, z] = g.hunts ? [me.x, me.z] : map.door; g.goal = spot(x + Math.sin(a) * r, z + Math.cos(a) * r); }
   }
   let pace = 0, look = g.hunts ? Math.atan2(-dx, -dz) : null;
   if (g.goal) {

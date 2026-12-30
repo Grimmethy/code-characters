@@ -23,6 +23,9 @@ GRIP = dict(R=norm(np.array([-3.6, -1.0, 16.])), L=norm(np.array([.4, -.3, 1.]))
 STEEL, RUST, WOOD, BONE, ROPE, DARK = "#8d929a", "#8f5a38", "#6e4d30", "#e6dcc0", "#b89a66", "#1d1613"
 
 
+ASKED = ("bow",)                                       # parts no goblin gets by chance: only when its recipe says so
+
+
 def part(slot):
     def keep(f):
         PARTS.setdefault(slot, {})[f.__name__.rstrip("_")] = f
@@ -50,7 +53,7 @@ class Goblin:
             v = draw(choice)
             self.k[slot] = k[slot] or v
         for slot in ("head", "nose", "ears", "eyes", "mouth", "hat", "hair", "body", "outfit", "feet", "pack", "holds"):
-            v = [draw(list(PARTS[slot])) for _ in "RL"]
+            v = [draw([n for n in PARTS[slot] if n not in ASKED]) for _ in "RL"]
             v = v if slot in ("ears", "feet") else v[0]
             got = k[slot] or v
             got = [got, got] if slot in ("ears", "feet") and isinstance(got, str) else got
@@ -766,6 +769,19 @@ def stick(g, p, a, b, r, bend=.5, c=WOOD):
     P = np.array([p(v) for v in z]) + off
     g.add(tube(P, r, g.n(26, 9), g.n(10, 6)), c, to=mix(c, "#2b1c10", .6), by=lambda q: rusty(q))
     return P[-1]
+
+
+@part("holds")
+def bow(g, p, M):
+    """Bent out of whatever branch was lying about; one end is longer than the other."""
+    from .weapons import EDGE, SIDE
+    A = np.array([SIDE, EDGE, GRIP["R"]]).T
+    at = lambda e, z, s=0.: p(0) + A @ np.array([s, e, z])
+    a = np.linspace(-1, 1, 13)
+    g.add(tube([at(1.0 - 3.2 * abs(v) ** 1.6, v * (8.2 if v < 0 else 9.4), .35 * math.sin(5 * v)) for v in a], [.2, .45, .62, .66, .55, .4, .18], g.n(34, 12), g.n(12, 6)), WOOD, to="#4a3320", by=lambda q: rusty(q))
+    g.add(tube([at(-2.0, -8.0), at(-2.0, 0), at(-2.0, 9.2)], .1, g.n(6, 4), 5), ROPE)
+    for z in (-1.3, -.4, .5, 1.4):
+        g.add(ring(at(1.0, z), .74, .24, rot=along((0, 0, 0), GRIP["R"]) @ turn(g.any(-14, 14), 0, 0), n=g.n(14, 8), s=5), ROPE)
 
 
 @part("holds")

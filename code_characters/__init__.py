@@ -36,4 +36,4 @@ def build(name, path, detail=.35):
     tall = r.pop("tall", base["tall"])             # the bones fit the standard height, so size is set at the end
     mesh = make(dict(r, tall=1.), detail)
     mesh["name"] = r.get("name", "character")
-    return glb.write(mesh, path, rig.clips(way, mesh["T"].reshape(-1, 3), mesh["B"].repeat(3)), glb.SIZE * tall)
+    return glb.write(mesh, path, rig.clips(way, mesh["T"].reshape(-1, 3), mesh["B"].repeat(3), armed=r.get("holds") == "bow"), glb.SIZE * tall)
