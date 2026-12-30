@@ -152,6 +152,14 @@ const sound = speaker(), knows = () => !$('strike').hidden;            // who ha
 const hear = (name, o = me, more = {}) => { if (inMenu()) return; const dx = o.x - me.x, dz = o.z - me.z, d = Math.hypot(dx, dz); sound.play(name, {near: 1 / (1 + (d / 3) ** 2), pan: d > .3 ? -Math.sin(Math.atan2(dx, dz) - cam.way - Math.PI) * .8 : 0, ...more}); };
 /** What a goblin has to say. Everyone has their own voice, and nobody talks over themselves. */
 const utter = (g, what, wait = 0) => { if (g.hush > before && what !== 'yelp' && what !== 'groan') return; g.hush = before + 900 + wait * 1000; hear(what, g, {pitch: g.voice ||= chance(170, 290), wait}); };
+/** When each foot comes down in the running movement, as moments in the clip. */
+function falls(m) {
+  if (m.falls) return m.falls; const len = m.clips.run.length, N = 40; return m.falls = [15, 18].map(j => { const at = m.inverse[j], foot = [-at[12], -at[13], -at[14]], h = Array.from({length: N}, (_, i) => put(bones(m, [['run', len * i / N, 1]]).subarray(j * 16, j * 16 + 16), foot)[1]), low = Math.min(...h), line = low + .2 * (Math.max(...h) - low); for (let i = 0; i < N; i++) if (h[i] > line && h[(i + 1) % N] <= line) return len * ((i + 1) % N) / N; return 0; });
+}
+function tread(o, m, was, now, len) {
+  if (was === now || o.hp <= 0 || !(o.speed > .3) || o.act === 'jump' || o.act === 'dodge' || (o !== me && far(o) > 6)) return; const gone = ((now - was) % len + len) % len, back = gone > len / 2;
+  for (const f of falls(m)) if (back ? ((was - f) % len + len) % len < len - gone : ((f - was) % len + len) % len < gone) hear('step', o, {pitch: (o === me ? 1 : 1.25) * chance(.88, 1.12)});
+}
 function moods(dt) {
   for (const g of mob) {
     const m = g.hp <= 0 ? 'dead' : g.scared || g.leaving || g.flee ? 'flee' : g.hunts ? 'hunt' : 'idle', near = far(g), was = g.mood; g.mood = m;
@@ -471,7 +479,7 @@ function move(o, m, size, goal, pace, dt, to = null, quick = 9) {      // goal: 
   if (to !== null) o.to = to; let go_ = o.way, back = 1;
   if ('turn' in o) { const d = reach((o.to ?? o.way) - o.way), away = Math.abs(d) > 1.9; go_ = o.to ?? o.way; back = away ? -1 : 1; o.turn = ease(o.turn, pace ? Math.max(-1.25, Math.min(1.25, away ? reach(d + Math.PI) : d)) : 0, 12, dt); }      // backwards: the run, played the other way
   o.speed = ease(o.speed, pace, 8, dt); const go = o.speed * RUN * size * 1.45; o.x += Math.sin(go_) * go * dt; o.z += Math.cos(go_) * go * dt;
-  o.idle = (o.idle + dt) % m.clips.idle.length; const len = m.clips.run.length; o.run = (o.run + back * dt * Math.max(.6, o.speed) * 1.45 + len) % len;
+  o.idle = (o.idle + dt) % m.clips.idle.length; const len = m.clips.run.length, was = o.run; o.run = (o.run + back * dt * Math.max(.6, o.speed) * 1.45 + len) % len; tread(o, m, was, o.run, len);
   if (dt) { o.vx = ease(o.vx || 0, (o.x - ox) / dt, 7, dt); o.vz = ease(o.vz || 0, (o.z - oz) / dt, 7, dt); }
   if (o.act) { o.t += o.slow && isSwing(o) ? dt * o.slow : dt; if (o.hold) o.t = Math.min(o.t, WIND * m.clips[o.act].length); if (o.t >= m.clips[o.act].length && o.act !== 'die') o.act = null; }
 }

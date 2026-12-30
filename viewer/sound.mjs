@@ -11,20 +11,28 @@ function tone(ctx, out, t, from, to, long, loud, type = 'sine') { const o = ctx.
 function rush(ctx, out, t, type, from, to, q, points) { const n = noise(ctx), f = ctx.createBiquadFilter(), long = points.at(-1)[0]; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + long); n.connect(f); f.connect(env(ctx, out, t, points)); run(n, t, long + .02, .1 + (t * 7.3) % .7); }
 const ring = (ctx, out, t, base, long, loud) => [1, 1.51, 2.32, 2.93, 4.17, 5.43].forEach((r, i) => tone(ctx, out, t, base * r, base * r * .995, long / (1 + i * .45), loud / (1 + i * .5)));
 
-/** Vowels and the like, as the three bands a mouth lets through: [first, second, third, how loud]. */
-export const MOUTH = {o: [480, 880, 2500, 1], u: [340, 720, 2400, .8], a: [800, 1350, 2600, 1], e: [560, 1750, 2600, 1], i: [320, 2300, 3000, .8], n: [260, 1250, 2300, .4]};
-/** Say something: parts are [breath 0..1, mouth at the start, mouth at the end, seconds, pitch at the start, pitch at the end]; pitch times o.pitch. */
-function speak(ctx, out, t, parts, {pitch = 200, shake = 0, rough = .35, loud = 1} = {}) {
-  const total = parts.reduce((a, p) => a + p[3], 0), voice = ctx.createOscillator(), air = noise(ctx), throat = ctx.createGain(), wind = ctx.createGain(), mouth = ctx.createGain(); voice.type = 'sawtooth'; throat.gain.setValueAtTime(0.0001, t); wind.gain.setValueAtTime(0.0001, t);
-  const growl = ctx.createOscillator(), depth = ctx.createGain(); growl.type = 'square'; growl.frequency.value = pitch * .27; depth.gain.value = rough; growl.connect(depth); const gate = ctx.createGain(); gate.gain.value = 1 - rough / 2; depth.connect(gate.gain);      // the rasp in a goblin's throat
-  if (shake) { const w = ctx.createOscillator(), k = ctx.createGain(); w.frequency.value = 11; k.gain.value = pitch * shake; w.connect(k); k.connect(voice.frequency); run(w, t, total + .1); }
-  const bands = [0, 1, 2].map(i => { const f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'bandpass'; f.Q.value = [5, 9, 10][i]; g.gain.value = [1.5, 1.15, .5][i]; mouth.connect(f); f.connect(g); g.connect(out); return f; });
-  voice.connect(gate); gate.connect(throat); throat.connect(mouth); air.connect(wind); wind.connect(mouth); let at = t;
-  for (const [breath, a, b, long, high, low] of parts) {
-    const A = MOUTH[a], B = MOUTH[b], end = at + long; voice.frequency.setValueAtTime(pitch * high, at); voice.frequency.linearRampToValueAtTime(pitch * low, end); bands.forEach((f, i) => { f.frequency.setValueAtTime(A[i], at); f.frequency.linearRampToValueAtTime(B[i], at + long * .8); });
-    const h = breath * long * .45; wind.gain.linearRampToValueAtTime(.5 * breath * loud + .0001, at + h * .5); wind.gain.linearRampToValueAtTime(.03 * loud, at + h + .02); throat.gain.setValueAtTime(Math.max(.0001, breath ? .0001 : .5 * A[3] * loud), at + h * .6); throat.gain.linearRampToValueAtTime(.9 * Math.max(A[3], B[3]) * loud, at + h + .03); throat.gain.linearRampToValueAtTime((breath ? .02 : .6 * B[3]) * loud, end); at = end;
-  }
-  for (const g of [throat, wind]) g.gain.linearRampToValueAtTime(.0001, at + .05); for (const n of [voice, air, growl]) run(n, t, total + .08);
+/** Shapes of the mouth: where its three resonances lie, and how loud. */
+export const MOUTH = {o: [500, 900, 2700, 1], u: [360, 780, 2500, .8], a: [820, 1350, 2800, 1], e: [580, 1850, 2800, 1], i: [330, 2400, 3200, .85], n: [270, 1300, 2500, .45], h: [560, 1700, 2800, 0]};
+const FINE = 200;                                                      // steps a second
+const smooth = (v, n) => v.map((_, i) => { let s = 0, w = 0; for (let k = -n; k <= n; k++) { const g = 1 + Math.cos(Math.PI * k / (n + 1)); s += g * v[Math.max(0, Math.min(v.length - 1, i + k))]; w += g; } return s / w; });
+/** What a voice does over time, with nothing that jumps: pitch, the three resonances, how much voice, how much breath.
+ *  parts are [breath 0..1, mouth at the start, mouth at the end, seconds, pitch at the start, pitch at the end]. A part with breath begins with an h. */
+export function tracks(parts) {
+  const out = {pitch: [], f: [[], [], []], voice: [], air: []}, add = (n, f) => { for (let i = 0; i < n; i++) f(i / Math.max(1, n - 1)); };
+  for (const [breath, a, b, long, high, low] of parts) { const A = MOUTH[a], B = MOUTH[b], h = Math.min(.075, long * .4) * breath; add(Math.round(long * FINE), u => { const s = u * long, e = Math.min(1, u * 1.15), blow = s < h; out.pitch.push(high + (low - high) * u); out.f.forEach((f, i) => f.push(A[i] + (B[i] - A[i]) * e)); out.voice.push(blow ? .04 : A[3] + (B[3] - A[3]) * e); out.air.push(blow ? .5 : .015); }); }
+  for (let i = 0; i < 12; i++) { out.pitch.push(out.pitch.at(-1)); out.pitch.unshift(out.pitch[0]); out.f.forEach(f => { f.push(f.at(-1)); f.unshift(f[0]); }); for (const l of [out.voice, out.air]) { l.push(0); l.unshift(0); } }      // it swells in and dies away
+  return {pitch: smooth(out.pitch, 5), f: out.f.map(f => smooth(f, 6)), voice: smooth(out.voice, 4).map((v, i, l) => i === l.length - 1 || !i ? 0 : v), air: smooth(out.air, 3).map((v, i, l) => i === l.length - 1 || !i ? 0 : v)};
+}
+/** Say something. The whole sound of the throat goes through the mouth, one resonance after the other, so it keeps its body. */
+function speak(ctx, out, t, parts, {pitch = 200, shake = 0, rough = .3, loud = 1, small = 1.12} = {}) {
+  const k = tracks(parts), long = (k.pitch.length - 1) / FINE, curve = (param, v) => param.setValueCurveAtTime(Float32Array.from(v), t, long);
+  const voice = ctx.createOscillator(), throat = ctx.createGain(), air = noise(ctx), wind = ctx.createGain(), dull = ctx.createBiquadFilter(); voice.type = 'sawtooth'; throat.gain.value = wind.gain.value = 0;
+  curve(voice.frequency, k.pitch.map((p, i) => pitch * p * (1 + shake * Math.sin(i / FINE * 6.28 * 6)))); curve(throat.gain, k.voice.map(v => v * .5)); curve(wind.gain, k.air.map(v => v * (.5 + rough)));
+  const waver = noise(ctx), slow = ctx.createBiquadFilter(), wide = ctx.createGain(); slow.type = 'lowpass'; slow.frequency.value = 12; wide.gain.value = pitch * rough * 2; waver.connect(slow); slow.connect(wide); wide.connect(voice.frequency);   // a rough throat never holds its note quite still
+  dull.type = 'lowpass'; dull.frequency.value = 650; dull.Q.value = .3; voice.connect(dull); dull.connect(throat); let last = ctx.createGain(); throat.connect(last); air.connect(wind); wind.connect(last);
+  k.f.forEach((f, i) => { const b = ctx.createBiquadFilter(); b.type = 'peaking'; b.Q.value = [3.2, 5.5, 6][i]; b.gain.value = [13, 17, 15][i]; curve(b.frequency, f.map(v => v * small)); last.connect(b); last = b; });
+  const top = ctx.createBiquadFilter(), level = ctx.createGain(); top.type = 'lowpass'; top.frequency.value = 6500; level.gain.value = .75 * loud; last.connect(top); top.connect(level); level.connect(out);
+  run(voice, t, long); run(air, t, long, .3); run(waver, t, long, (pitch * .013) % .8);
 }
 export const SOUNDS = {
   swoosh: (c, o, t, {power = .3, pitch = 1}) => { const l = .2 + .1 * power; rush(c, o, t, 'bandpass', 500 * pitch, 1900 * pitch, 1.3, [[l * .5, 1.7 + 1.1 * power], [l, 0]]); },
@@ -39,12 +47,13 @@ export const SOUNDS = {
   bow: (c, o, t) => { tone(c, o, t, 310, 120, .16, .6, 'triangle'); rush(c, o, t, 'bandpass', 2600, 900, 1.2, [[.02, .6], [.18, 0]]); },
   crossbow: (c, o, t) => { SOUNDS.block(c, o, t); SOUNDS.bow(c, o, t + .01); },
   spell: (c, o, t) => [660, 990, 1320].forEach((f, i) => tone(c, o, t + i * .05, f, f * 1.02, .3, .2)),
-  chuckle: (c, o, t, {pitch = 200}) => speak(c, o, t, [[.9, 'e', 'e', .15, 1, .92], [.9, 'e', 'e', .14, .95, .87], [.9, 'e', 'e', .14, .9, .82], [.9, 'e', 'a', .26, .86, .66]], {pitch: pitch * .8, rough: .6, loud: 2.6}),
-  jeer: (c, o, t, {pitch = 200}) => speak(c, o, t, [[0, 'n', 'n', .06, 1.3, 1.3], [0, 'i', 'a', .24, 1.35, 1.3], [0, 'n', 'n', .06, 1.1, 1.1], [0, 'i', 'a', .32, 1.12, 1.02]], {pitch, rough: .45, loud: 1.5}),
-  ohno: (c, o, t, {pitch = 200}) => speak(c, o, t, [[0, 'o', 'u', .22, 1.45, 1.7], [0, 'n', 'n', .08, 1.6, 1.75], [0, 'o', 'u', .48, 2.05, 1.35]], {pitch, shake: .09, rough: .15}),
-  yelp: (c, o, t, {pitch = 200}) => speak(c, o, t, [[.2, 'a', 'e', .17, 1.9, 1.25]], {pitch, rough: .3, loud: 1.6}),
-  groan: (c, o, t, {pitch = 200}) => speak(c, o, t, [[.2, 'a', 'o', .3, 1.4, 1], [0, 'o', 'u', .5, 1, .45]], {pitch, shake: .04, rough: .5, loud: 1.7}),
-  oof: (c, o, t) => speak(c, o, t, [[.2, 'o', 'u', .2, 1.3, .85]], {pitch: 250, rough: .1, loud: 1.7}),
+  chuckle: (c, o, t, {pitch = 200}) => speak(c, o, t, [[1, 'h', 'e', .17, 1, .95], [1, 'e', 'e', .16, .97, .9], [1, 'e', 'e', .16, .92, .85], [1, 'e', 'a', .3, .88, .68]], {pitch: pitch * .85, rough: .4}),
+  jeer: (c, o, t, {pitch = 200}) => speak(c, o, t, [[0, 'n', 'i', .1, 1.2, 1.3], [0, 'i', 'a', .26, 1.32, 1.28], [0, 'n', 'i', .1, 1.05, 1.08], [0, 'i', 'a', .36, 1.1, .98]], {pitch}),
+  ohno: (c, o, t, {pitch = 200}) => speak(c, o, t, [[0, 'o', 'u', .26, 1.15, 1.35], [0, 'n', 'n', .1, 1.35, 1.45], [0, 'o', 'o', .26, 1.7, 1.6], [0, 'o', 'u', .3, 1.6, 1.15]], {pitch, shake: .03, rough: .2}),
+  yelp: (c, o, t, {pitch = 200}) => speak(c, o, t, [[.3, 'a', 'e', .2, 1.75, 1.2]], {pitch, rough: .25}),
+  groan: (c, o, t, {pitch = 200}) => speak(c, o, t, [[.3, 'a', 'o', .32, 1.25, .95], [0, 'o', 'u', .5, .95, .5]], {pitch, rough: .45}),
+  oof: (c, o, t) => speak(c, o, t, [[.3, 'o', 'u', .22, 1.2, .85]], {pitch: 250, rough: .15, small: 1.05}),
+  step: (c, o, t, {pitch = 1}) => { tone(c, o, t, 120 * pitch, 60 * pitch, .06, .10); rush(c, o, t, 'lowpass', 900 * pitch, 260, .5, [[.006, .11], [.07, 0]]); rush(c, o, t + .012, 'bandpass', 2600 * pitch, 1700, .8, [[.012, .035], [.06, 0]]); },
 };
 /** The speaker. It can only start once you have touched something: browsers insist. */
 export function speaker(store = globalThis.localStorage) {
@@ -54,6 +63,6 @@ export function speaker(store = globalThis.localStorage) {
     heard, wake, get quiet() { return off; }, state: () => ctx?.state, rest() { ctx?.suspend().catch(() => {}); },
     mute(v = !off) { off = v; try { store.setItem(KEY, v ? '1' : '0'); } catch { /* until you leave */ } return off; },
     /** near: 1 is right here, 0 out of earshot; pan: -1 left to 1 right. */
-    play(name, {near = 1, pan = 0, wait = 0, ...o} = {}) { heard.push(name); if (heard.length > 60) heard.shift(); if (off || !ctx || ctx.state !== 'running' || near < .02) return; const g = ctx.createGain(), p = ctx.createStereoPanner(); g.gain.value = near; p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); p.connect(main); SOUNDS[name](ctx, g, ctx.currentTime + .005 + wait, o); setTimeout(() => p.disconnect(), 2500 + wait * 1000); },
+    play(name, {near = 1, pan = 0, wait = 0, ...o} = {}) { heard.push(name); if (heard.length > 200) heard.shift(); if (off || !ctx || ctx.state !== 'running' || near < .02) return; const g = ctx.createGain(), p = ctx.createStereoPanner(); g.gain.value = near; p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); p.connect(main); SOUNDS[name](ctx, g, ctx.currentTime + .005 + wait, o); setTimeout(() => p.disconnect(), 2500 + wait * 1000); },
   };
 }

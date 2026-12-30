@@ -119,7 +119,7 @@ Esc gives the mouse back. You always face where the camera looks, so keep your a
 - A banner flies out with the result: Bonk!, Clang! for a metal hat, Tap! for a glancing blow, Clack! for a block, Whiff! for a miss.
 - **True Strike** (E) is a switch. While it is on, every swing or shot takes a little mana (the blue bar) as you let it go, rolls two dice and keeps the better one. Mana comes back by itself; without enough of it a swing is an ordinary one.
 - **The word is in the swing.** `Whack!` or `Swish!` is written along the path the weapon really takes, as it passes.
-- **Sounds** are made in code (`viewer/sound.mjs`), with no recordings: swooshes, hits, a clank when armour turns the blow, and goblins that chuckle or jeer when they see you and cry "oh no!" when they run. **Sound on** switches them off.
+- **Sounds** are made in code (`viewer/sound.mjs`), with no recordings: footsteps as each foot lands, swooshes, hits, a clank when armour turns the blow, and goblins that chuckle or jeer when they see you and cry "oh no!" when they run. **Sound on** switches them off.
 
 ![The word Whack! written along the path of the swing](docs/swing.jpg)
 
