@@ -1,5 +1,5 @@
 // Shows a character made by code_characters and lets you drive it. No libraries: it reads the .glb files itself.
-import {MANA, channel, attack, die, shout, words, mod, sweet, power, force, touches, guarded, facing, stored, sight, breathe, parried, FULL, COST, OPEN, ROUND, WIND, HIT, OVER} from './rules.mjs';
+import {casting, struck, MANA, channel, attack, die, shout, words, mod, sweet, power, force, touches, guarded, facing, stored, sight, breathe, parried, FULL, COST, OPEN, ROUND, WIND, HIT, OVER} from './rules.mjs';
 import {speaker} from './sound.mjs';
 import {shape, pieces, dye, stats as commonerStats} from './people.mjs';
 import {menu as characterMenu} from './select.js';
@@ -283,9 +283,9 @@ function pierce(s) {
   wound(g, attack(g.stats, me.stats, {force: WEAK * force(s.power, 1, 0)}), a, true);
 }
 const shove = (g, a, by) => { g.px = Math.sin(a) * by * 6; g.pz = Math.cos(a) * by * 6; };
-/** True Strike is a switch. While it is on, every swing or shot takes a little mana and rolls two dice. */
+/** True Strike is a switch. While it is on, every swing or shot takes a little mana and uses your casting modifier instead of the weapon's own. */
 function strike() {
-  if (!hero || !knows()) return; me.point = !me.point; if (me.point) hear('spell'); say(me.point ? 'True Strike on: each swing uses a little mana, rolls two dice and keeps the better one.' : 'True Strike off.');
+  if (!hero || !knows()) return; me.point = !me.point; if (me.point) hear('spell'); say(me.point ? `True Strike on: each swing uses a little mana, and your spellcasting (${casting(me.stats) < 0 ? '−' : '+'}${Math.abs(casting(me.stats))}) instead of the weapon's own modifier.` : 'True Strike off.');
 }
 function mute() { const q = sound.mute(); $('mute').textContent = q ? 'Sound off' : 'Sound on'; $('mute').setAttribute('aria-pressed', !q); if (!q) hear('chuckle', me, {pitch: 210}); }
 // ---- arrows, bolts, stones and nets
@@ -315,25 +315,25 @@ const aimed = s => { const [x, y, z] = s.v, a = Math.atan2(x, z) / 2, b = Math.a
 function snare(g) { g.open = 4; g.plan = null; g.hold = false; g.goal = null; g.hunts = true; act(g, 'hurt'); banner('Tangled!', [.45, .30, .62], 'H'); say(`${g.name} is caught in the net. Your next hit rolls two dice.`); }
 /** Your blow, or what you shot, has reached a goblin. */
 function land(g, u, shot = null) {
-  if (g.hut) { if (g.hp <= 0) return; const f = force(shot ? shot.power : me.power, sweet(u), 0), r = attack(me.stats, g.stats, {force: f, advantage: shot ? shot.sure : me.sure}); me.said = true; smash(r.damage, u, {r, shot}); return; }
-  const by = me.stats, a = shot ? Math.atan2(shot.v[0], shot.v[2]) : bearing(g), first = !!shot || !me.said; me.said = true; g.hunts = true;
+  if (g.hut) { if (g.hp <= 0) return; const f = force(shot ? shot.power : me.power, sweet(u), 0), by = (shot ? shot.sure : me.sure) ? struck(me.stats) : me.stats, r = attack(by, g.stats, {force: f}); me.said = true; smash(r.damage, u, {r, shot, by}); return; }
+  const sure = shot ? shot.sure : me.sure, by = sure ? struck(me.stats) : me.stats, a = shot ? Math.atan2(shot.v[0], shot.v[2]) : bearing(g), first = !!shot || !me.said; me.said = true; g.hunts = true;
   if (!shot && isBlock(g) && g.t > .1 && g.t < .92 && guarded(g.act.slice(5), me.from, reach(a + Math.PI - g.way))) {
     shove(g, a, .10 + .15 * me.power); tire(g, COST.goblinBlock + COST.goblinHeavy * me.power, 1.5); tire(me, COST.stopped); g.t = Math.min(g.t, .5); hear('block', g); if (first) cry(me, shout('blocked'), [.25, .42, .62]);
     say(`${g.name} blocks ${me.from === 'H' ? 'overhead' : `on ${me.from === 'R' ? 'your right' : 'your left'}`}. Try another side.`); act(me, 'hurt'); return;                   // it bounces off, and so do you
   }
-  const sure = shot ? shot.sure : me.sure, closing = shot ? 0 : (me.rush[0] - (g.vx || 0)) * Math.sin(a) + (me.rush[1] - (g.vz || 0)) * Math.cos(a), hard = shot ? shot.power : me.power, f = force(hard, sweet(u), closing), r = attack(by, g.stats, {advantage: sure || g.open > 0, force: f}); const wide = g.open > 0; g.open = 0;
+  const closing = shot ? 0 : (me.rush[0] - (g.vx || 0)) * Math.sin(a) + (me.rush[1] - (g.vz || 0)) * Math.cos(a), hard = shot ? shot.power : me.power, f = force(hard, sweet(u), closing), r = attack(by, g.stats, {advantage: g.open > 0, force: f}); const wide = g.open > 0; g.open = 0;
   hear(r.crit ? 'crit' : r.clean ? 'hit' : 'clank', g, {power: hard}); if (r.clean && g.stats.metal) hear('clank', g, {near: .4, pitch: .8}); if (r.damage < g.hp) utter(g, 'yelp', .05);
   if (first) (shot ? (w, c) => banner(w, c, 'H', g) : (w, c) => cry(me, w, c))(shout(r.crit ? 'crit' : !r.clean ? 'glancing' : g.stats.metal ? 'metal' : 'clean'), r.crit ? [.93, .55, .05] : !r.clean ? [.58, .46, .34] : sure ? [.78, .50, .04] : [.80, .16, .08]);
-  say(`${g.name}: ${words(r, by, g.stats, sure ? 'True Strike' : wide ? 'Wide open' : '')}${r.clean && Math.abs(f - 1) > .12 ? ` Force ×${f.toFixed(1)}.` : ''}`);
+  say(`${g.name}: ${words(r, by, g.stats, [sure && 'True Strike', wide && 'Wide open'].filter(Boolean).join(', '))}${r.clean && Math.abs(f - 1) > .12 ? ` Force ×${f.toFixed(1)}.` : ''}`);
   g.hp = Math.max(0, g.hp - r.damage); pop(g, r.damage); shove(g, a, (r.clean ? .22 + .25 * hard : .08) * Math.max(.7, f)); g.way = a + Math.PI; g.speed = 0; g.goal = null; g.plan = null; g.hold = false;
   if (g.hp) { act(g, 'hurt'); if (r.clean) g.flee = 5; } else { act(g, 'die'); g.sink = 0; }
 }
 /** The hovel takes a blow: it shakes, pieces fly off, and whoever is in comes out to see. */
-function smash(n, u, {r, shot, words: told}) {
+function smash(n, u, {r, shot, by, words: told}) {
   hear('wood', hut, {near: .9, power: r?.crit ? 1 : .4});
   (r && !shot ? cry.bind(null, me) : banner)(shout(!r ? 'kick' : r.crit ? 'crit' : r.clean ? 'clean' : 'glancing'), r?.crit ? [.93, .55, .05] : [.45, .33, .20], r ? me.from : 'H'); pop({x: hut.x, z: hut.z, y: hut.y}, n, 1.3); const a = bearing(hut);
   for (const i of H.batter(hut, n)) { const m = stock['hovel-' + i]; if (!m) continue; const at = hutAt(m); hut.bits.push(H.loose(i, at, Math.hypot(at[0] - hut.x, at[2] - hut.z) > .2 ? Math.atan2(at[0] - hut.x, at[2] - hut.z) : a)); }
-  if (hut.hp) { say(`${told || `The hovel: ${words(r, me.stats, hut.stats)}`} ${hut.hp} of ${hut.stats.hp} hit points left.`); if (!hut.angry && mob.filter(g => g.hp > 0).length + coming <= ABOUT) { hut.angry = 5; spawn(true); } return; }
+  if (hut.hp) { say(`${told || `The hovel: ${words(r, by || me.stats, hut.stats, by && by !== me.stats ? 'True Strike' : '')}`} ${hut.hp} of ${hut.stats.hp} hit points left.`); if (!hut.angry && mob.filter(g => g.hp > 0).length + coming <= ABOUT) { hut.angry = 5; spawn(true); } return; }
   hear('crash', hut, {near: 1}); big = A.solids(map, false); say('The hovel falls apart! No more goblins will come out of it.');
 }
 /** The middle of one piece of the hovel, in the arena. */

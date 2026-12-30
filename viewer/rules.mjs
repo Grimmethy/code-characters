@@ -36,6 +36,12 @@ export const parried = up => up > .1 && up < .3;
 export const MANA = {full: 100, strike: 12, back: 4};                  // back: a second
 export const channel = (mana, on) => on && mana >= MANA.strike ? [mana - MANA.strike, true] : [mana, false];
 
+const bonus = n => Math.floor((n - 10) / 2);
+/** What somebody casts with: the score their class names (`casts`). Until characters have a class it is the best of intelligence, wisdom and charisma. */
+export const casting = s => bonus(s.casts ? s[s.casts] : Math.max(s.int, s.wis, s.cha));
+/** A blow with True Strike: the casting modifier takes the place of the weapon's own, for hitting and for damage. Still one die. */
+export const struck = s => ({...s, hit: 2 + casting(s), bonus: casting(s)});
+
 /** One attack roll. With advantage: two d20, the higher counts. 20 is always clean and doubles the dice, 1 never is. Touching always costs at least 1. */
 export function attack(by, target, {advantage = false, force = 1} = {}, roll = die) {
   const d20 = advantage ? [roll(20), roll(20)] : [roll(20)], best = Math.max(...d20), total = best + by.hit;
@@ -47,7 +53,7 @@ export function attack(by, target, {advantage = false, force = 1} = {}, roll = d
 export const force = (held, timing, closing) => (1 + .5 * held) * (.6 + .4 * timing) * speed(closing);
 
 const signed = n => (n < 0 ? '−' : '+') + ' ' + Math.abs(n);
-export const words = (r, by, target, why = 'True Strike') => `${r.d20.length > 1 ? `${why}: ${r.d20.join(' and ')}, so ` : ''}${r.best} ${signed(by.hit)} = ${r.total} against armour ${target.ac}: ${r.crit ? 'critical hit' : r.clean ? 'clean hit' : 'glancing'}, ${r.damage} damage.`;
+export const words = (r, by, target, why = '') => `${why && why + ': '}${r.d20.length > 1 ? `${r.d20.join(' and ')}, so ` : ''}${r.best} ${signed(by.hit)} = ${r.total} against armour ${target.ac}: ${r.crit ? 'critical hit' : r.clean ? 'clean hit' : 'glancing'}, ${r.damage} damage.`;
 export const mod = n => { const m = Math.floor((n - 10) / 2); return (m < 0 ? '−' : '+') + Math.abs(m); };
 const SHOUTS = {clean: ['Bonk!', 'Whack!', 'Smack!', 'Thwack!', 'Pow!', 'Biff!', 'Whomp!'], metal: ['Clang!', 'Bong!', 'Clonk!'], crit: ['KA-BONK!', 'KRAKK!', 'WHAMMO!'], glancing: ['Bip!', 'Tap!', 'Plink!'], parry: ['Nope!', 'Denied!', 'Not today!'], kick: ['Boot!', 'Punt!', 'Thud!'], ouch: ['Ouch!', 'Oof!', 'Yowch!'], blocked: ['Clack!', 'Thunk!', 'Tok!'], miss: ['Whiff!', 'Swish!', 'Whoosh!']};
 export const shout = (kind, roll = die) => SHOUTS[kind][roll(SHOUTS[kind].length) - 1];

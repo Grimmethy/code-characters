@@ -5,7 +5,11 @@ test('reaching the armour class is a clean hit, one below is glancing and still 
   const r = R.attack(me, goblin, {}, dice(10)); assert.deepEqual([r.clean, r.damage], [false, 1]); assert.match(R.words(r, me, goblin), /10 \+ 4 = 14 .* glancing, 1 damage/); });
 test('advantage takes the higher of two dice', () => {
   const r = R.attack(me, goblin, {advantage: true}, dice(3, 16, 1)); assert.deepEqual([r.best, r.clean, r.damage], [16, true, 3]);
-  assert.equal(R.attack(me, goblin, {advantage: true}, dice(16, 3, 1)).best, 16); assert.match(R.words(r, me, goblin), /True Strike: 3 and 16, so 16/); });
+  assert.equal(R.attack(me, goblin, {advantage: true}, dice(16, 3, 1)).best, 16); assert.match(R.words(r, me, goblin, 'Wide open'), /^Wide open: 3 and 16, so 16/); });
+test('True Strike rolls one die and uses the casting modifier for hitting and for damage', () => {
+  const s = {str: 14, int: 13, wis: 16, cha: 8, hit: 4, bonus: 2, sides: 6}, t = R.struck(s); assert.deepEqual([t.hit, t.bonus, s.hit, s.bonus], [5, 3, 4, 2]);
+  const r = R.attack(t, goblin, {}, dice(10, 4)); assert.deepEqual([r.d20, r.total, r.clean, r.damage], [[10], 15, true, 7]); assert.match(R.words(r, t, goblin, 'True Strike'), /^True Strike: 10 \+ 5 = 15/);
+  assert.equal(R.casting({...s, casts: 'int'}), 1); assert.equal(R.struck({int: 8, wis: 8, cha: 8}).bonus, -1); });
 test('20 is always clean with double dice, 1 never is', () => {
   const r = R.attack(me, {ac: 99}, {}, dice(20, 6, 5)); assert.deepEqual([r.crit, r.clean, r.damage], [true, true, 13]);
   assert.equal(R.attack({...me, hit: 30}, goblin, {}, dice(1)).clean, false); });
