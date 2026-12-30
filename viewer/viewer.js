@@ -1,5 +1,6 @@
 // Shows a character made by code_characters and lets you drive it. No libraries: it reads the .glb files itself.
-import {attack, die, shout, words, mod, sweet, power, force, touches, guarded, facing, stored, sight, breathe, parried, FULL, COST, OPEN, ROUND, WIND, HIT, OVER} from './rules.mjs';
+import {MANA, channel, attack, die, shout, words, mod, sweet, power, force, touches, guarded, facing, stored, sight, breathe, parried, FULL, COST, OPEN, ROUND, WIND, HIT, OVER} from './rules.mjs';
+import {speaker} from './sound.mjs';
 import {shape, pieces, dye, stats as commonerStats} from './people.mjs';
 import {menu as characterMenu} from './select.js';
 import * as A from './arena.mjs';
@@ -145,7 +146,19 @@ const BODY = .2, spot = (x, z) => { const r = Math.hypot(x, z), k = r > map.inne
 
 // ---- the fight
 const AIM = 1.7, effects = [], isSwing = o => !!o.act && o.act.startsWith('attack'), isBlock = o => !!o.act && o.act.startsWith('block');
-let mark = null, next = 'R';                                           // mark = {who, left}: True Strike is on this one, for this many seconds
+let next = 'R';
+const sound = speaker(), knows = () => !$('strike').hidden;            // who has True Strike
+/** Play something where it happens: quieter further away, left or right as you look. */
+const hear = (name, o = me, more = {}) => { if (inMenu()) return; const dx = o.x - me.x, dz = o.z - me.z, d = Math.hypot(dx, dz); sound.play(name, {near: 1 / (1 + (d / 3) ** 2), pan: d > .3 ? -Math.sin(Math.atan2(dx, dz) - cam.way - Math.PI) * .8 : 0, ...more}); };
+/** What a goblin has to say. Everyone has their own voice, and nobody talks over themselves. */
+const utter = (g, what, wait = 0) => { if (g.hush > before && what !== 'yelp' && what !== 'groan') return; g.hush = before + 900 + wait * 1000; hear(what, g, {pitch: g.voice ||= chance(170, 290), wait}); };
+function moods(dt) {
+  for (const g of mob) {
+    const m = g.hp <= 0 ? 'dead' : g.scared || g.leaving || g.flee ? 'flee' : g.hunts ? 'hunt' : 'idle', near = far(g), was = g.mood; g.mood = m;
+    if (m !== was) { if (m === 'dead') utter(g, 'groan'); else if (m === 'flee') { g.hush = 0; utter(g, 'ohno', g.act === 'hurt' ? .28 : 0); } else if (m === 'hunt') { utter(g, Math.random() < .5 ? 'chuckle' : 'jeer'); g.talk = chance(4, 9); } }
+    else if (m === 'hunt' && me.hp > 0 && near < 7 && !g.open && (g.talk = (g.talk ?? 5) - dt) < 0) { g.talk = chance(5, 11); utter(g, Math.random() < .5 ? 'chuckle' : 'jeer'); }
+  }
+}
 const reach = v => { let d = v % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
 const act = (o, what) => { o.act = what; o.t = 0; };
 const alive = () => mob.filter(g => g.hp > 0 && !g.leaving), far = g => Math.hypot(g.x - me.x, g.z - me.z), bearing = g => Math.atan2(g.x - me.x, g.z - me.z);
@@ -154,7 +167,7 @@ const nearest = (reach, score = far) => alive().filter(g => far(g) <= reach).sor
 const tire = (o, n, rest = .7) => { o.air = Math.max(0, o.air - n); o.rest = rest; }, puffed = what => { say(`Too out of breath to ${what}. Wait a moment.`); return false; };
 /** The hovel, when it is right in front of you and no goblin is. */
 const wall = (r, wide) => hut && hut.hp > 0 && far(hut) < r && off(hut) < wide ? hut : null;
-const CLIP = {R: '', L: 'L', H: 'H'}, ready = (o, from) => { act(o, 'attack' + CLIP[from]); Object.assign(o, {from, hold: true, held: 0, power: 0, was: 0, hit: new Set(), step: 0, tell: 0}); };
+const CLIP = {R: '', L: 'L', H: 'H'}, ready = (o, from) => { act(o, 'attack' + CLIP[from]); Object.assign(o, {from, arc: null, hold: true, held: 0, power: 0, was: 0, hit: new Set(), step: 0, tell: 0}); };
 const loose = (o, d, reach_) => { o.hold = false; o.rush = [o.vx || 0, o.vz || 0]; o.step = Math.max(0, Math.min(reach_, d - (o.close || .76))); };       // let go, with a step towards somebody d away
 /** What you aim with, if it is something that flies; and how long it still takes to load. */
 const kind = () => KINDS[me.stats?.shot && me.stats.weapon], loading = () => me.loads[me.stats?.weapon] || 0;
@@ -182,9 +195,9 @@ function kick() {
   begin(); tire(me, COST.kick); me.hold = false; act(me, 'kick'); me.kicked = false; me.aim = nearest(1.3, g => far(g) + off(g)); if (me.aim && off(me.aim) > .9) me.aim = null;
 }
 function boot() {
-  me.kicked = true; const g = nearest(1.12, g => far(g) + off(g)); if ((!g || off(g) > .7) && wall(1.6, .7)) return smash(1, HIT, {words: 'You kick the hovel.'}); if (!g || off(g) > .7) return banner(shout('miss'), [.55, .62, .70], 'H');
+  me.kicked = true; const g = nearest(1.12, g => far(g) + off(g)); if ((!g || off(g) > .7) && wall(1.6, .7)) return smash(1, HIT, {words: 'You kick the hovel.'}); if (!g || off(g) > .7) { hear('swoosh'); return banner(shout('miss'), [.55, .62, .70], 'H'); }
   const a = bearing(g), opened = isBlock(g); g.hp = Math.max(0, g.hp - 1); pop(g, 1); shove(g, a, .32); g.plan = null; g.hold = false; g.goal = null; g.way = a + Math.PI; g.speed = 0; if (opened) g.open = OPEN;
-  banner(shout('kick'), [.45, .30, .62], 'H'); say(opened ? `You kick ${g.name}'s guard open. Quick, swing: you roll two dice.` : `You kick ${g.name} back.`); if (g.hp) act(g, 'hurt'); else { act(g, 'die'); g.sink = 0; }
+  hear('kick', g); utter(g, 'yelp'); banner(shout('kick'), [.45, .30, .62], 'H'); say(opened ? `You kick ${g.name}'s guard open. Quick, swing: you roll two dice.` : `You kick ${g.name} back.`); if (g.hp) act(g, 'hurt'); else { act(g, 'die'); g.sink = 0; }
 }
 /** A goblin sees the swing coming. Quick ones react sooner, wise ones read the side better. */
 function notice(g) {
@@ -198,8 +211,11 @@ function side(from) {
   for (const g of alive()) if (g.plan) { g.plan = null; notice(g); }
 }
 function release() {
-  play.pull = false; if (!me.hold) return; const k = kind(); if (k) { me.power = might(k, me.held); me.wide = spread(k, me.held, me.sway, me.stats); me.hold = false; me.rush = [0, 0]; me.step = 0; return; }
+  play.pull = false; if (!me.hold) return; const k = kind(); me.sure = false;
+  if (me.point && knows() && me.stats.shot !== 'net') { [me.mana, me.sure] = channel(me.mana, true); if (me.sure) hear('spell', me, {near: .5}); else say('Not enough mana for True Strike. It comes back by itself.'); }
+  if (k) { me.power = might(k, me.held); me.wide = spread(k, me.held, me.sway, me.stats); me.hold = false; me.rush = [0, 0]; me.step = 0; return; }
   me.power = power(me.held); tire(me, COST.heavy * me.power); loose(me, me.aim ? far(me.aim) : .86, .9);
+  arc(me, hero, me.sure ? [.78, .50, .04] : [.55, .62, .70], me.aim ? null : shout('miss')); hear('swoosh', me, {power: me.power});
 }
 const put = (m, v) => [0, 1, 2].map(i => m[i] * v[0] + m[4 + i] * v[1] + m[8 + i] * v[2] + m[12 + i]);
 const place = o => { const a = (o.way + (o.turn || 0)) / 2; return pose([0, Math.sin(a), 0, Math.cos(a)], [o.x, (o.y || 0) - (o.sink || 0), o.z]); };
@@ -218,20 +234,20 @@ function carry(o, m, dt) {                                             // the st
 function suffer(g, u) {
   const by = g.stats, a = bearing(g) + Math.PI;
   if (isBlock(me) && me.t > .1 && guarded(me.act.slice(5), g.from, reach(bearing(g) - me.way))) {
-    const quick = parried(me.t); if (quick) g.open = OPEN; else tire(me, COST.stopped); banner(shout(quick ? 'parry' : 'blocked'), quick ? [.10, .55, .50] : [.25, .42, .62], facing[g.from]); say(quick ? `Perfect timing: ${g.name} is wide open. Your next swing rolls two dice.` : `You block ${g.name}.`); shove(me, a, .06); act(g, 'hurt'); shove(g, a + Math.PI, .2); return;
+    const quick = parried(me.t); if (quick) g.open = OPEN; else tire(me, COST.stopped); hear(quick ? 'parry' : 'block', g); cry(g, shout(quick ? 'parry' : 'blocked'), quick ? [.10, .55, .50] : [.25, .42, .62], facing[g.from]); say(quick ? `Perfect timing: ${g.name} is wide open. Your next swing rolls two dice.` : `You block ${g.name}.`); shove(me, a, .06); act(g, 'hurt'); shove(g, a + Math.PI, .2); return;
   }
   const closing = (g.rush[0] - (me.vx || 0)) * Math.sin(a) + (g.rush[1] - (me.vz || 0)) * Math.cos(a), r = attack(by, me.stats, {force: force(0, sweet(u), closing)});
-  me.hp = Math.max(0, me.hp - r.damage); pop(me, r.damage, tall); shove(me, a, r.clean ? .2 : .06); banner(shout(r.clean ? 'ouch' : 'glancing'), r.clean ? [.70, .10, .10] : [.58, .46, .34], facing[g.from]); say(`${g.name} hits you: ${words(r, by, me.stats)}`);
+  me.hp = Math.max(0, me.hp - r.damage); pop(me, r.damage, tall); shove(me, a, r.clean ? .2 : .06); hear(r.crit ? 'crit' : r.clean ? 'hit' : 'clank'); if (r.clean) hear('oof', me, {wait: .06}); cry(g, shout(r.clean ? 'ouch' : 'glancing'), r.clean ? [.70, .10, .10] : [.58, .46, .34], facing[g.from]); say(`${g.name} hits you: ${words(r, by, me.stats)}`);
   $('hurt').className = ''; void $('hurt').offsetWidth; $('hurt').className = r.clean ? 'hard' : 'soft';
   if (!me.hp) { me.hold = false; play.guard = null; act(me, 'die'); say(`${g.name} knocked you down. Up again in a moment.`); for (const o of alive()) { o.hold = false; act(o, 'jump'); } }
   else if (r.clean) { me.hold = false; act(me, 'hurt'); }
 }
 const shove = (g, a, by) => { g.px = Math.sin(a) * by * 6; g.pz = Math.cos(a) * by * 6; };
+/** True Strike is a switch. While it is on, every swing or shot takes a little mana and rolls two dice. */
 function strike() {
-  if (!hero || me.act) return; const g = nearest(9.1, g => far(g) + off(g) * 4); act(me, 'cast');                                                                // 30 feet
-  if (!g) return say('True Strike: nobody to point at. ');
-  mark = {who: g, left: ROUND + 1}; say(`True Strike on ${g.name}: your next swing at them rolls two dice and keeps the better one.`);
+  if (!hero || !knows()) return; me.point = !me.point; if (me.point) hear('spell'); say(me.point ? 'True Strike on: each swing uses a little mana, rolls two dice and keeps the better one.' : 'True Strike off.');
 }
+function mute() { const q = sound.mute(); $('mute').textContent = q ? 'Sound off' : 'Sound on'; $('mute').setAttribute('aria-pressed', !q); if (!q) hear('chuckle', me, {pitch: 210}); }
 // ---- arrows, bolts, stones and nets
 const shots = Object.assign([], {models: {}}), DROP = 3;
 /** The middle of the picture: where the eye is, which way it looks, what is there. A goblin near the line sets how far away `at` is, never which way: a miss stays a miss. */
@@ -244,7 +260,7 @@ function sights() {
 }
 function launch() {
   const s = me.stats, k = kind(), [h, e] = weapon(me, hero, [[me.act, me.t, 1]]), from = s.shot === 'bolt' ? e : h, d = sub(sights().at, from), l = Math.hypot(...d), way = bend(d.map(v => v / l), ...scatter(me.wide)), v = k.v * (k.tire ? .5 + .5 * (me.power + .5) / 1.5 : 1); me.sent = true;
-  shots.push({kind: s.shot, at: from, v: way.map(q => q * v), t: 0, left: s.far, power: me.power, stuck: 0}); if (k.load) me.loads[s.weapon] = k.load;
+  shots.push({kind: s.shot, sure: me.sure, at: from, v: way.map(q => q * v), t: 0, left: s.far, power: me.power, stuck: 0}); if (k.load) me.loads[s.weapon] = k.load; hear(s.shot === 'bolt' ? 'crossbow' : s.shot === 'arrow' ? 'bow' : 'swoosh');
 }
 function fly(dt) {
   for (let i = shots.length; i--;) {
@@ -258,24 +274,26 @@ const aimed = s => { const [x, y, z] = s.v, a = Math.atan2(x, z) / 2, b = Math.a
 function snare(g) { g.open = 4; g.plan = null; g.hold = false; g.goal = null; g.hunts = true; act(g, 'hurt'); banner('Tangled!', [.45, .30, .62], 'H'); say(`${g.name} is caught in the net. Your next hit rolls two dice.`); }
 /** Your blow, or what you shot, has reached a goblin. */
 function land(g, u, shot = null) {
-  if (g.hut) { if (g.hp <= 0) return; const f = force(shot ? shot.power : me.power, sweet(u), 0), r = attack(me.stats, g.stats, {force: f}); me.said = true; smash(r.damage, u, {r}); return; }
+  if (g.hut) { if (g.hp <= 0) return; const f = force(shot ? shot.power : me.power, sweet(u), 0), r = attack(me.stats, g.stats, {force: f, advantage: shot ? shot.sure : me.sure}); me.said = true; smash(r.damage, u, {r, shot}); return; }
   const by = me.stats, a = shot ? Math.atan2(shot.v[0], shot.v[2]) : bearing(g), first = !!shot || !me.said; me.said = true; g.hunts = true;
   if (!shot && isBlock(g) && g.t > .1 && g.t < .92 && guarded(g.act.slice(5), me.from, reach(a + Math.PI - g.way))) {
-    shove(g, a, .10 + .15 * me.power); tire(g, COST.goblinBlock + COST.goblinHeavy * me.power, 1.5); tire(me, COST.stopped); g.t = Math.min(g.t, .5); if (first) banner(shout('blocked'), [.25, .42, .62]);
+    shove(g, a, .10 + .15 * me.power); tire(g, COST.goblinBlock + COST.goblinHeavy * me.power, 1.5); tire(me, COST.stopped); g.t = Math.min(g.t, .5); hear('block', g); if (first) cry(me, shout('blocked'), [.25, .42, .62]);
     say(`${g.name} blocks ${me.from === 'H' ? 'overhead' : `on ${me.from === 'R' ? 'your right' : 'your left'}`}. Try another side.`); act(me, 'hurt'); return;                   // it bounces off, and so do you
   }
-  const sure = !!mark && mark.who === g, closing = shot ? 0 : (me.rush[0] - (g.vx || 0)) * Math.sin(a) + (me.rush[1] - (g.vz || 0)) * Math.cos(a), hard = shot ? shot.power : me.power, f = force(hard, sweet(u), closing), r = attack(by, g.stats, {advantage: sure || g.open > 0, force: f}); if (sure) mark = null; const wide = g.open > 0; g.open = 0;
-  if (first) banner(shout(r.crit ? 'crit' : !r.clean ? 'glancing' : g.stats.metal ? 'metal' : 'clean'), r.crit ? [.93, .55, .05] : !r.clean ? [.58, .46, .34] : sure ? [.78, .50, .04] : [.80, .16, .08]);
+  const sure = shot ? shot.sure : me.sure, closing = shot ? 0 : (me.rush[0] - (g.vx || 0)) * Math.sin(a) + (me.rush[1] - (g.vz || 0)) * Math.cos(a), hard = shot ? shot.power : me.power, f = force(hard, sweet(u), closing), r = attack(by, g.stats, {advantage: sure || g.open > 0, force: f}); const wide = g.open > 0; g.open = 0;
+  hear(r.crit ? 'crit' : r.clean ? 'hit' : 'clank', g, {power: hard}); if (r.clean && g.stats.metal) hear('clank', g, {near: .4, pitch: .8}); if (r.damage < g.hp) utter(g, 'yelp', .05);
+  if (first) (shot ? (w, c) => banner(w, c, 'H', g) : (w, c) => cry(me, w, c))(shout(r.crit ? 'crit' : !r.clean ? 'glancing' : g.stats.metal ? 'metal' : 'clean'), r.crit ? [.93, .55, .05] : !r.clean ? [.58, .46, .34] : sure ? [.78, .50, .04] : [.80, .16, .08]);
   say(`${g.name}: ${words(r, by, g.stats, sure ? 'True Strike' : wide ? 'Wide open' : '')}${r.clean && Math.abs(f - 1) > .12 ? ` Force ×${f.toFixed(1)}.` : ''}`);
   g.hp = Math.max(0, g.hp - r.damage); pop(g, r.damage); shove(g, a, (r.clean ? .22 + .25 * hard : .08) * Math.max(.7, f)); g.way = a + Math.PI; g.speed = 0; g.goal = null; g.plan = null; g.hold = false;
   if (g.hp) { act(g, 'hurt'); if (r.clean) g.flee = 5; } else { act(g, 'die'); g.sink = 0; }
 }
 /** The hovel takes a blow: it shakes, pieces fly off, and whoever is in comes out to see. */
-function smash(n, u, {r, words: told}) {
-  banner(shout(!r ? 'kick' : r.crit ? 'crit' : r.clean ? 'clean' : 'glancing'), r?.crit ? [.93, .55, .05] : [.45, .33, .20], r ? me.from : 'H'); pop({x: hut.x, z: hut.z, y: hut.y}, n, 1.3); const a = bearing(hut);
+function smash(n, u, {r, shot, words: told}) {
+  hear('wood', hut, {near: .9, power: r?.crit ? 1 : .4});
+  (r && !shot ? cry.bind(null, me) : banner)(shout(!r ? 'kick' : r.crit ? 'crit' : r.clean ? 'clean' : 'glancing'), r?.crit ? [.93, .55, .05] : [.45, .33, .20], r ? me.from : 'H'); pop({x: hut.x, z: hut.z, y: hut.y}, n, 1.3); const a = bearing(hut);
   for (const i of H.batter(hut, n)) { const m = stock['hovel-' + i]; if (!m) continue; const at = hutAt(m); hut.bits.push(H.loose(i, at, Math.hypot(at[0] - hut.x, at[2] - hut.z) > .2 ? Math.atan2(at[0] - hut.x, at[2] - hut.z) : a)); }
   if (hut.hp) { say(`${told || `The hovel: ${words(r, me.stats, hut.stats)}`} ${hut.hp} of ${hut.stats.hp} hit points left.`); if (!hut.angry && mob.filter(g => g.hp > 0).length + coming <= ABOUT) { hut.angry = 5; spawn(true); } return; }
-  big = A.solids(map, false); say('The hovel falls apart! No more goblins will come out of it.');
+  hear('crash', hut, {near: 1}); big = A.solids(map, false); say('The hovel falls apart! No more goblins will come out of it.');
 }
 /** The middle of one piece of the hovel, in the arena. */
 const hutAt = m => { const [a, b, c, d, e, f] = m.mid, x = (a + d) / 2, y = (b + e) / 2, z = (c + f) / 2, w = hutTurn(); return [hut.x + x * Math.cos(w) + z * Math.sin(w), hut.y + y, hut.z - x * Math.sin(w) + z * Math.cos(w)]; };
@@ -290,12 +308,25 @@ function hutStep(dt) {
   if (!hut.hp && !hut.over && play.on && !coming && !mob.some(g => g.hp > 0)) { hut.over = true; say('That was the last of them. The farm is safe. For a new hovel: Arena, New layout.'); }
 }
 const drop = g => { for (const e of [g.tag, g.warn]) if (e) e.remove(); };
-function banner(word, tint, from = me.from) {
+function letters(word) {                                               // the word as a picture
   const c = document.createElement('canvas'); c.width = 1024; c.height = 190; const x = c.getContext('2d'), n = word.length; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
   x.font = 'italic 900 170px "Arial Black",Impact,system-ui,sans-serif'; const wide = [...word].map(l => x.measureText(l).width + 14), all = wide.reduce((a, b) => a + b), k = Math.min(1, 960 / all), gap = Math.min(40, (960 - all * k) / n); let at = 512 - (all * k + gap * (n - 1)) / 2;
   [...word].forEach((l, i) => { x.save(); x.translate(at + wide[i] * k / 2, 97 + (i % 2 ? 6 : -6)); x.rotate((i % 2 ? 1 : -1) * .05); x.scale(k, 1); x.lineWidth = 26; x.strokeStyle = '#2a1410'; x.strokeText(l, 0, 0); x.fillStyle = '#fff6d8'; x.fillText(l, 0, 0); x.restore(); at += wide[i] * k + gap; });
   const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  effects.push({word, tex, tint, t: 0, x: me.x, y: me.y || 0, z: me.z, way: me.way, from, size: tall});
+  return tex;
+}
+function banner(word, tint, from = me.from, o = me) { effects.push({word, tex: letters(word), tint, t: 0, x: o.x, y: o.y || 0, z: o.z, way: me.way, from, size: tall}); }
+/** The path a weapon is about to take, from the body that swings it. The word is written along it, and appears as the weapon passes. */
+function arc(o, m, tint, word) {
+  const len = m.clips[o.act].length, a = WIND * len, b = (OVER - .02) * len, N = 40, arc = [], run = [0];
+  for (let i = 0; i <= N; i++) { const h = bones(m, [[o.act, a + (b - a) * i / N, 1]], o.turn).subarray(144, 160), g = put(h, m.grip), e = put(h, m.tip); arc.push(g.map((v, k) => v + (e[k] - v) * .85)); if (i) run.push(run[i - 1] + Math.hypot(...sub(arc[i], arc[i - 1]))); }
+  const long = run[N] || 1; o.arc = {arc, run: run.map(v => v / long), long, a, b, now: o.t, who: o, act: o.act, at: place(o), t: 0, tint, word, tex: word ? letters(word) : null, told: false, grow: 0}; effects.push(o.arc);
+}
+/** The blow has an answer: put it on the weapon's path. */
+function cry(o, word, tint, from) { const e = o.arc; if (!e || e.told || !effects.includes(e)) return banner(word, tint, from); if (e.tex) gl.deleteTexture(e.tex); Object.assign(e, {word, tint, tex: letters(word), told: true}); }
+function follow(e, dt) {
+  const o = e.who, on = o.arc === e && o.act === e.act; if (on) { e.now = o.t; e.at = place(o); } else e.now += dt;
+  const i = Math.max(0, Math.min(1, (e.now - e.a) / (e.b - e.a))) * (e.run.length - 1), k = Math.floor(i); e.grow = k >= e.run.length - 1 ? 1 : e.run[k] + (e.run[k + 1] - e.run[k]) * (i - k); if (e.grow === 1) e.t = Math.max(e.t + dt, e.word ? 0 : 1.05);
 }
 function pop(g, n, high = g.tall) { const e = document.createElement('div'); e.className = 'pop'; e.textContent = n; $('tags').append(e); effects.push({pop: e, t: 0, x: g.x, z: g.z, y: (g.y || 0) + high * 1.15}); }
 function aiming(dt) {
@@ -311,15 +342,16 @@ function aiming(dt) {
 function fight(dt) {
   if (isSwing(me)) {
     const len = hero.clips[me.act].length; carry(me, hero, dt); if (!me.stats.shot) sweep(me, hero, hut && hut.hp > 0 ? [...alive(), hut] : alive(), land); else if (!me.hold && !me.sent && me.t >= (['arrow', 'bolt'].includes(me.stats.shot) ? .3 : .42) * len) launch();
-    if (isSwing(me) && !me.stats.shot && !me.said && me.t >= OVER * len) { me.said = true; banner(shout('miss'), [.55, .62, .70]); }
+    if (isSwing(me) && !me.stats.shot && !me.said && me.t >= OVER * len) { me.said = true; cry(me, shout('miss'), [.55, .62, .70]); }
   }
+  moods(dt); if (dt) me.mana = Math.min(MANA.full, (me.mana ?? MANA.full) + MANA.back * dt);
   aiming(dt); document.body.classList.toggle('ranged', !!kind());
   if (me.act === 'dodge' && me.slip) { const len = hero.clips.dodge.length, d = 1.15 * dt / (len * .7) * (me.t < len * .7 ? 1 : 0); me.x += me.slip[0] * d; me.z += me.slip[1] * d; }
   if (me.act === 'kick' && !me.kicked && me.t > .42 * hero.clips.kick.length) boot();
   [me.air, me.rest] = breathe(me.air, me.rest, dt, isBlock(me)); for (const g of mob) { [g.air, g.rest] = breathe(g.air, g.rest, dt, isBlock(g), 13); if (g.open) { g.open = Math.max(0, g.open - dt); g.speed = 0; } }
   if (!me.act && play.guard) guard(play.guard);
   if (isBlock(me)) me.t = play.guard ? Math.min(me.t, .5) : Math.max(me.t, .88);
-  if (me.hp <= 0 && me.act === 'die' && me.t > hero.clips.die.length + 1.8) { me.hp = me.stats.hp; me.air = FULL; act(me, 'jump'); for (const g of mob) g.rage = chance(4, 8); Object.assign(me, {x: 0, z: 0, y: 0, ox: 0, oz: 0}); me.potions = person?.gear.potions || 0; for (const g of mob) g.hunts = g.sent; say('You wake up in the farmyard.'); }
+  if (me.hp <= 0 && me.act === 'die' && me.t > hero.clips.die.length + 1.8) { me.hp = me.stats.hp; me.mana = MANA.full; me.air = FULL; act(me, 'jump'); for (const g of mob) g.rage = chance(4, 8); Object.assign(me, {x: 0, z: 0, y: 0, ox: 0, oz: 0}); me.potions = person?.gear.potions || 0; for (const g of mob) g.hunts = g.sent; say('You wake up in the farmyard.'); }
   for (const g of alive()) if (isSwing(g)) { carry(g, g.m, dt); sweep(g, g.m, me.hp > 0 ? [me] : [], (_, u) => suffer(g, u)); }
   for (const g of [me, ...mob]) if (g.px || g.pz) { g.x += g.px * dt; g.z += g.pz * dt; const k = Math.exp(-6 * dt); g.px *= k; g.pz *= k; }
   for (const g of mob) {
@@ -329,11 +361,11 @@ function fight(dt) {
   $('life').style.setProperty('--hp', 100 * me.hp / me.stats.hp + '%'); $('life').firstChild.data = `${me.hp}/${me.stats.hp}`; $('life').style.setProperty('--air', me.air + '%'); $('life').classList.toggle('puffed', me.air < COST.swing); $('life').hidden = !play.on && !mob.length;
   compass($('aim'), play.guard || (me.hold ? me.from : play.side), play.guard ? 'guard' : me.hold ? 'swing' : ''); $('aim').hidden = !play.on || !!kind() && !play.guard;
   $('swing').style.setProperty('--p', (kind() ? loading() ? 1 - loading() / kind().load : me.hold ? pull(kind(), me.held) : 0 : me.hold ? power(me.held) : 0) * 100 + '%');
-  if (mark && ((mark.left -= dt) < 0 || mark.who.hp <= 0 || mark.who.leaving)) { if (mark.left < 0) say('True Strike has worn off.'); mark = null; }
+  $('life').style.setProperty('--mana', me.mana + '%'); $('life').classList.toggle('mage', knows()); $('strike').classList.toggle('on', !!me.point); $('strike').setAttribute('aria-pressed', !!me.point); { const s = $('strike').lastChild, w = !me.point ? 'off' : me.mana < MANA.strike ? 'no mana' : 'on'; if (s.textContent !== w) s.textContent = w; }
   for (const g of mob) { if (g.flee) g.flee = Math.max(0, g.flee - dt); g.fear = ease(g.fear, g.hp > 0 && (g.scared || g.leaving || g.flee) ? 1 : 0, 9, dt); if (g.act === 'die' && g.t >= g.m.clips.die.length + 1.6) g.sink += dt * .35; }
   for (let i = mob.length; i--;) if (mob[i].sink > .55) { if (shown_ === mob[i]) card(null); drop(mob[i]); mob.splice(i, 1); }
-  for (let i = effects.length; i--;) { const e = effects[i]; if ((e.t += dt) > 1.35) { if (e.tex) gl.deleteTexture(e.tex); if (e.pop) e.pop.remove(); effects.splice(i, 1); } }
-  $('potion').hidden = !me.potions; { const small = $('swing').lastChild, hint = me.stats.shot ? 'hold, lean' : '◂ ▴ ▸ hold'; if (small.textContent !== hint) small.textContent = hint; } $('swing').firstChild.data = me.stats.shot ? loading() ? 'Loading' : me.stats.shot === 'net' ? 'Throw' : 'Shoot' : me.stats.weapon === 'fists' ? 'Punch' : 'Swing'; armButton(); if (me.potions) $('potion').textContent = `Potion ×${me.potions}`; $('strike').disabled = !!me.act; $('swing').classList.toggle('busy', !!me.act && !me.hold && !isBlock(me)); $('block').classList.toggle('up', !!play.guard);
+  for (let i = effects.length; i--;) { const e = effects[i]; if (e.arc) follow(e, dt); else e.t += dt; if (e.t > 1.35) { if (e.tex) gl.deleteTexture(e.tex); if (e.pop) e.pop.remove(); effects.splice(i, 1); } }
+  $('potion').hidden = !me.potions; { const small = $('swing').lastChild, hint = me.stats.shot ? 'hold, lean' : '◂ ▴ ▸ hold'; if (small.textContent !== hint) small.textContent = hint; } $('swing').firstChild.data = me.stats.shot ? loading() ? 'Loading' : me.stats.shot === 'net' ? 'Throw' : 'Shoot' : me.stats.weapon === 'fists' ? 'Punch' : 'Swing'; armButton(); if (me.potions) $('potion').textContent = `Potion ×${me.potions}`; $('swing').classList.toggle('busy', !!me.act && !me.hold && !isBlock(me)); $('block').classList.toggle('up', !!play.guard);
 }
 let shown_ = null;
 function card(g) {
@@ -358,26 +390,33 @@ function tags(view, W, H) {                                            // names 
   const put = (e, x, y, z) => { const w = view[3] * x + view[7] * y + view[11] * z + view[15], a = (view[0] * x + view[4] * y + view[8] * z + view[12]) / w, b = (view[1] * x + view[5] * y + view[9] * z + view[13]) / w; e.style.display = w > .2 && Math.abs(a) < 1.1 && Math.abs(b) < 1.1 ? '' : 'none'; e.style.transform = `translate(${(a * .5 + .5) * W}px,${(.5 - b * .5) * H}px) translate(-50%,-100%)`; };
   $('tags').hidden = false;
   for (const g of mob) {
-    warn(g, view, W, H); const want = g.hp > 0 && (far(g) < 3.2 || (mark && mark.who === g) || g.hp < g.stats.hp);
+    warn(g, view, W, H); const want = g.hp > 0 && (far(g) < 3.2 || g.hp < g.stats.hp);
     if (!want) { if (g.tag) { g.tag.remove(); g.tag = null; } continue; }
     if (!g.tag) { g.tag = document.createElement('button'); g.tag.append('', document.createElement('i')); g.tag.onclick = () => card(g); $('tags').append(g.tag); }
-    const t = `${g.name} ${g.hp}/${g.stats.hp}${g.open ? ' wide open!' : g.air < COST.goblinBlock ? ' puffed' : ''}`; if (g.tag.firstChild.data !== t) { g.tag.firstChild.data = t; g.tag.style.setProperty('--hp', 100 * g.hp / g.stats.hp + '%'); if (shown_ === g) card(g); } g.tag.className = 'tag' + (mark && mark.who === g ? ' marked' : ''); put(g.tag, g.x, g.y + g.tall * 1.32, g.z);
+    const t = `${g.name} ${g.hp}/${g.stats.hp}${g.open ? ' wide open!' : g.air < COST.goblinBlock ? ' puffed' : ''}`; if (g.tag.firstChild.data !== t) { g.tag.firstChild.data = t; g.tag.style.setProperty('--hp', 100 * g.hp / g.stats.hp + '%'); if (shown_ === g) card(g); } g.tag.className = 'tag'; put(g.tag, g.x, g.y + g.tall * 1.32, g.z);
   }
   const near = hut && hut.hp > 0 && (far(hut) < 4 || hut.hp < hut.stats.hp && far(hut) < 9); if (!near) { if (hut?.tag) { hut.tag.remove(); hut.tag = null; } } else { if (!hut.tag) { hut.tag = document.createElement('div'); hut.tag.className = 'tag'; hut.tag.append('', document.createElement('i')); $('tags').append(hut.tag); } hut.tag.firstChild.data = `The hovel ${hut.hp}/${hut.stats.hp}`; hut.tag.style.setProperty('--hp', 100 * hut.hp / hut.stats.hp + '%'); put(hut.tag, hut.x, hut.y + 1.75, hut.z); }
   for (const e of effects) if (e.pop) { put(e.pop, e.x, e.y + e.t * .45, e.z); e.pop.style.opacity = Math.min(1, (1.35 - e.t) * 2); }
 }
-function sparkle(view, eye, tip) {                                     // the mark, the glow and the banners
+let plain = null;
+/** A ribbon along the weapon's path, turned to you all the way, so the word on it can be read. */
+function ribbon(e, eye, R, paint) {
+  const P = e.arc.map(p => put(e.at, p)), N = P.length - 1, span = sub(P[Math.round(N * .9)], P[Math.round(N * .25)]), across = span[0] * R[0] + span[1] * R[1] + span[2] * R[2], turned = across < -.3 * Math.hypot(...span), half = Math.max(.07, Math.min(.19, e.long * .085)), list = [];
+  for (let i = 0; i <= N; i++) { const T = sub(P[Math.min(N, i + 5)], P[Math.max(0, i - 5)]).map(v => turned ? -v : v), up = unit(cross(unit(sub(eye, P[i])), T)); list.push(...P[i].map((v, k) => v - up[k] * half), e.run[i], 0, ...P[i].map((v, k) => v + up[k] * half), e.run[i], 1); }
+  if (!e.tex && !plain) { plain = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, plain); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); }
+  gl.bindTexture(gl.TEXTURE_2D, e.tex || plain); paint(list, 0, e.tint, e.grow, Math.min(1, (1.35 - e.t) / .35) * (e.word ? 1 : .55), turned);
+}
+function sparkle(view, eye, tip) {                                     // the glow and the banners
   gl.useProgram(fx.p); gl.uniformMatrix4fv(fx.at.view, false, view); gl.bindVertexArray(strip); gl.bindBuffer(gl.ARRAY_BUFFER, strip.b); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(fx.at.word, 0);
   const paint = (list, kind, tint, grow, fade, turned = false) => { gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.STREAM_DRAW); gl.uniform1f(fx.at.kind, kind); gl.uniform3fv(fx.at.tint, tint); gl.uniform1f(fx.at.grow, grow); gl.uniform1f(fx.at.fade, fade); gl.uniform1i(fx.at.turned, turned ? 1 : 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, list.length / 5); };
   const quad = (c, a, b) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].flatMap(([u, v]) => [c[0] + a[0] * u + b[0] * v, c[1] + a[1] * u + b[1] * v, c[2] + a[2] * u + b[2] * v, u, v]);
-  const right = [view[0], view[4], view[8]].map(v => v), R = unit(right), glow = me.act === 'cast' ? Math.min(1, me.t * 3) : mark ? .85 : 0;
-  if (mark) { const g = mark.who, h = .3, sx = (arena.ground(g.x + h, g.z) - arena.ground(g.x - h, g.z)) / 2 / h, sz = (arena.ground(g.x, g.z + h) - arena.ground(g.x, g.z - h)) / 2 / h; paint(quad([g.x, g.y + .03, g.z], [.55, .55 * sx, 0], [0, .55 * sz, .55]), 1, [1, .74, .12], before / 1400 % 1, Math.min(1, mark.left)); }
+  const right = [view[0], view[4], view[8]].map(v => v), R = unit(right), glow = me.point && knows() && me.hp > 0 && (me.sure && isSwing(me) || me.mana >= MANA.strike) ? .85 : 0;
   if (glow) { const look_ = unit(sub(eye, tip)), side = unit(cross([0, 1, 0], look_)), up = cross(look_, side), s = .42 + .04 * Math.sin(before / 90); paint(quad(tip, side.map(v => v * s), up.map(v => v * s)), 2, [1, .82, .30], 0, glow * .9); }
   if (map && hut.hp > 0) { const [hx, hz] = map.den, a = Math.atan2(-hx, -hz), y0 = arena.ground(hx, hz) + 1.85, x0 = hx + .57 * Math.cos(a) - .3 * Math.sin(a), z0 = hz - .57 * Math.sin(a) - .3 * Math.cos(a), N = 16;       // smoke over the hovel: you can find it from anywhere
     for (let i = 0; i < N; i++) { const f = (i + before / 900 % 1) / N, s = .16 + f * 1.1, c = [x0 + f * f * 1.6 + .12 * Math.sin(i * 2.4), y0 + f * 6, z0 + f * .5], look_ = unit(sub(eye, c)), side = unit(cross([0, 1, 0], look_)), up = cross(look_, side); paint(quad(c, side.map(v => v * s), up.map(v => v * s)), 2, [.36, .35, .36], 0, .75 * (1 - f) * Math.min(1, f * 12)); } }
   gl.disable(gl.DEPTH_TEST);
   for (const e of effects) {
-    if (!e.tex) continue; const N = 36, list = [], across = Math.cos(e.way) * R[0] - Math.sin(e.way) * R[2], side = (e.from === 'R' ? across : e.from === 'L' ? -across : Math.sin(e.way) * R[0] + Math.cos(e.way) * R[2]) < 0 ? -1 : 1;       // it flies the way the weapon goes on the screen,
+    if (e.arc) { ribbon(e, eye, R, paint); continue; } if (!e.tex) continue; const N = 36, list = [], across = Math.cos(e.way) * R[0] - Math.sin(e.way) * R[2], side = (e.from === 'R' ? across : e.from === 'L' ? -across : Math.sin(e.way) * R[0] + Math.cos(e.way) * R[2]) < 0 ? -1 : 1;       // it flies the way the weapon goes on the screen,
     const mid = [e.x, e.y + .62 * e.size, e.z], toEye = unit(sub(eye, mid)), up = cross(toEye, R), k = e.size * (1 + .1 * e.t) * Math.min(1, 1.45 * innerWidth / innerHeight), push = .3 * e.size;     // and always faces you
     for (let i = 0; i <= N; i++) {
       const f = i / N, a = (168 - 146 * f) * Math.PI / 180, c = Math.cos(a) * side, h = Math.sin(a), half = .125 * k * (1 + Math.max(0, .15 - Math.abs(e.t - .15)) * 1.6);
@@ -393,7 +432,7 @@ function raid(g, dt, near, look) {
   if (g.hold) {
     if (me.hp <= 0 || g.held > 5) { g.hold = false; g.act = null; g.rage = chance(2, 5); return [look, 0]; }
     if (near < 1.12 && g.held > g.wind && !g.tell) { g.tell = .25; g.look = look; }      // the mark flares, then it swings
-    if (g.tell && (g.tell -= dt) <= 0) { g.tell = 0; loose(g, near, .4); tire(g, COST.goblinSwing, 1.2); g.rage = chance(2.5, 6); } return g.tell || !g.hold ? [g.look, 0] : [look, near > .95 ? .85 : 0];
+    if (g.tell && (g.tell -= dt) <= 0) { g.tell = 0; loose(g, near, .4); arc(g, g.m, [.55, .20, .12], null); hear('swoosh', g, {pitch: 1.35}); tire(g, COST.goblinSwing, 1.2); g.rage = chance(2.5, 6); } return g.tell || !g.hold ? [g.look, 0] : [look, near > .95 ? .85 : 0];
   }
   return [g.look, 0];                                                  // once it swings it cannot turn after you: step aside
 }
@@ -531,7 +570,7 @@ async function dress(p) {
     rest: s.joint.map((j, i) => parent[i] === undefined ? j : sub(j, s.joint[parent[i]])), inverse: s.joint.map(j => pose([0, 0, 0, 1], j.map(v => -v)))}; tinted(m, p); return m;
 }
 const tinted = (m, p) => { for (const q of m.parts) q.tint = p.colours[q.dye] ? dye(p.colours[q.dye]) : WHITE; };
-const wipe = () => { for (const g of mob) drop(g); mob.length = shots.length = 0; card(null); mark = null; };
+const wipe = () => { for (const g of mob) drop(g); mob.length = shots.length = 0; card(null); };
 const game = {
   say,
   async show(p) {                                                       // null: nobody chosen yet
@@ -541,7 +580,7 @@ const game = {
   },
   dye(p) { if (hero?.basis) tinted(hero, p); },
   picture() { draw(); const c = gl.canvas, o = document.createElement('canvas'), h = c.height * .92, w = h * .8, mid = c.width * (1 - $('menu').offsetWidth / innerWidth) / 2; o.width = 96; o.height = 120; o.getContext('2d').drawImage(c, mid - w / 2, c.height * .04, w, h, 0, 0, 96, 120); return o.toDataURL('image/jpeg', .8); },
-  enter(p) { person = p; document.body.classList.remove('menu'); me.stats = commonerStats(p); me.hp = me.stats.hp; me.air = FULL; me.act = null; rebuild(); for (const w of p.gear.weapons) piece('weapon-' + w).catch(() => {}); if (p.own) { $('strike').hidden = false; for (const n of ['', '.bare']) piece(`../${p.own}${n}`).catch(() => {}); } cam.way = me.way + Math.PI; cam.tip = .36; say(`${p.name} is in the farmyard, with ${me.stats.weapon === 'fists' ? 'bare hands' : `a ${me.stats.weapon}`}. The goblins live where the smoke is. ${matchMedia('(pointer:coarse)').matches ? 'Stick to walk, drag to look.' : 'Click to play. The mouse looks around and picks the side, left button swings, right button blocks, F kicks, Shift dodges, Space jumps, X changes weapon, Q drinks.'}`); },
+  enter(p) { person = p; document.body.classList.remove('menu'); me.stats = commonerStats(p); me.hp = me.stats.hp; me.mana = MANA.full; me.air = FULL; me.act = null; rebuild(); for (const w of p.gear.weapons) piece('weapon-' + w).catch(() => {}); if (p.own) { $('strike').hidden = false; for (const n of ['', '.bare']) piece(`../${p.own}${n}`).catch(() => {}); } cam.way = me.way + Math.PI; cam.tip = .36; say(`${p.name} is in the farmyard, with ${me.stats.weapon === 'fists' ? 'bare hands' : `a ${me.stats.weapon}`}. The goblins live where the smoke is. ${matchMedia('(pointer:coarse)').matches ? 'Stick to walk, drag to look.' : 'Click to play. The mouse looks around and picks the side, left button swings, right button blocks, F kicks, Shift dodges, Space jumps, X changes weapon, Q drinks.'}`); },
 }, people = characterMenu($('menu'), game);
 function ready_(p, m, fresh = true) {                                                // how near you step for a blow, how fast you swing and how much it tires you
   me.stats = commonerStats(p); if (fresh) me.loads = {}; const long = me.stats.shot ? 0 : Math.hypot(...sub(m.tip, m.grip)); me.close = Math.max(.42, Math.min(.76, .42 + (p.body.height - .8) * .7)) + Math.max(0, long - .3) * .75; me.slow = me.stats.quick; if (fresh) me.potions = p.gear.potions;
@@ -562,7 +601,7 @@ const blank = () => { gl.clearColor(.80, .905, .965, 1); gl.clear(gl.COLOR_BUFFE
 $('people').onclick = () => people.open();
 async function choose(i) {
   shown = i; person = null; me.close = 0; $('strike').hidden = false; say('Loading…');
-  try { const m = await load(cast[i].file); if (shown !== i) return forget(m); forget(hero); hero = m; me.act = null; me.hold = false; me.stats = cast[i].stats; me.hp = me.stats.hp; me.slow = 1; me.potions = 0; me.air = FULL; play.guard = null; me.tall = tall = tallOf(cast[i].recipe);
+  try { const m = await load(cast[i].file); if (shown !== i) return forget(m); forget(hero); hero = m; me.act = null; me.hold = false; me.stats = cast[i].stats; me.hp = me.stats.hp; me.slow = 1; me.potions = 0; me.mana = MANA.full; me.air = FULL; play.guard = null; me.tall = tall = tallOf(cast[i].recipe);
     say(`${cast[i].recipe.name} is in the farmyard.`);
   } catch (e) { say('Could not load this character: ' + e.message); }
 }
@@ -588,7 +627,7 @@ function pad(b, start, change, end, drag = () => false) {                       
 pad($('swing'), swing, side, release, () => !!kind()); pad($('block'), guard, guard, () => guard(null));
 // A button acts the moment it is touched: a phone sends no click while another finger is on the stick.
 const press = (b, f) => { b.onpointerdown = e => { if (e.button) return; e.preventDefault(); f(); }; b.onclick = e => { if (!e.detail) f(); }; };        // a click without a pointer comes from the keyboard
-for (const [id, f] of Object.entries({strike, jump, kick, dodge, potion: drink, arm: () => person && wield(after(person.gear))})) press($(id), f); $('land').onclick = () => arenaPanel($('arena').hidden);
+for (const [id, f] of Object.entries({strike, mute, jump, kick, dodge, potion: drink, arm: () => person && wield(after(person.gear))})) press($(id), f); $('land').onclick = () => arenaPanel($('arena').hidden);
 addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (inMenu() || e.ctrlKey || e.metaKey) return; if (!$('arena').hidden) { if (k === 'escape') arenaPanel(false); return; } if (k === 'alt') { free(true); e.preventDefault(); } if (k === 'escape') { stop(); } if (!e.repeat && k === 'q') drink(); if (!e.repeat && person) { if (k === 'x') wield(after(person.gear)); else if (k === '0') wield(''); else if (/^[1-9]$/.test(k) && person.gear.weapons[k - 1]) wield(person.gear.weapons[k - 1]); } if (!e.repeat && k === 'e') strike(); if (!e.repeat && k === 'f') kick(); if (!e.repeat && k === 'shift') dodge(); if (k === ' ' && e.target.tagName !== 'BUTTON') { jump(); e.preventDefault(); } if (/^(arrow|[wasd]$)/.test(k)) { keys.add(k); e.preventDefault(); } });
 addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys.delete(k); if (k === 'alt') { free(false); e.preventDefault(); } }); addEventListener('blur', () => { keys.clear(); free(false); guard(null); release(); });
 { const s = $('stick'), knob = s.firstElementChild, move = e => { const r = s.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const l = Math.max(1, Math.hypot(x, y)); stick.x = x / l; stick.y = y / l; knob.style.transform = `translate(${stick.x * 34}px,${stick.y * 34}px)`; }, end = () => { stick.x = stick.y = 0; knob.style.transform = ''; };
@@ -606,6 +645,7 @@ addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys.delete(k); 
   c.onpointerdown = e => { if (e.pointerType === 'mouse') return; touch(); c.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; };
   c.onpointermove = e => { const a = down.get(e.pointerId); if (!a) return; if (down.size === 1) { turn(e.clientX - a[0], e.clientY - a[1], .007); } down.set(e.pointerId, [e.clientX, e.clientY]); if (down.size === 2) { const [p, q] = [...down.values()], d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (gap) zoom(gap / d); gap = d; } };
   c.onpointerup = c.onpointercancel = e => { down.delete(e.pointerId); gap = 0; }; const zoom = f => { cam.far = Math.max(1.3, Math.min(4.2, cam.far * f)); }; c.addEventListener('wheel', e => { zoom(Math.exp(e.deltaY * .001)); e.preventDefault(); }, {passive: false}); }
+for (const w of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(w, () => sound.wake(), {capture: true, passive: true}); document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') sound.rest(); });
 const touch = () => document.body.classList.add('touch'); if (matchMedia('(any-pointer:coarse) and (hover:none)').matches || new URLSearchParams(location.search).has('touch')) touch();
 $('sideways').onclick = async () => { try { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } catch { say('Turn your phone sideways.'); } };
 function along() {                                                    // your characters move with you to another address of this game: open the old one with ?to=https://the-new-one/
@@ -614,6 +654,7 @@ function along() {                                                    // your ch
   return came;
 }
 async function start() {
+  $('mute').textContent = sound.quiet ? 'Sound off' : 'Sound on'; $('mute').setAttribute('aria-pressed', !sound.quiet);
   const came = along();
   if (!gl) return say('This browser cannot show 3D pictures (it needs WebGL 2).');
   programs(); const code = await fetch(new URL('arena.wasm', base), {cache: 'no-cache'}); if (!code.ok) return say('The arena could not be loaded.'); arena = await A.rules(await code.arrayBuffer()); build(settings());
@@ -622,7 +663,7 @@ async function start() {
   const all = await r.json(); cast = all.filter(c => !c.wild); wild = all.filter(c => c.recipe.kind === 'goblin'); people.mine(all.filter(c => c.mine));
   const want = new URLSearchParams(location.search).get('character'), first = Math.max(0, cast.findIndex(c => c.file === (want || 'hooble'))); requestAnimationFrame(step); if (want) await choose(first); else people.open(); if (came) say(`${came} character${came > 1 ? 's' : ''} moved in.`); await placed;
 }
-window.viewer = {sights, loading, people, game, wield, hut: () => hut, smash, stock: () => stock, dress, person: () => person, kick, dodge, draw, hero: () => hero, advance, weapon, reach, swing, guard, turn, free, play, begin, stop, release, strike, card, effects, mark: () => mark, me, mob, spawn, shoo, shots, drink, cam, keys, stick, jump, choose, state: () => ({triangles: hero && hero.triangles, places: Object.keys(stock).length}), map: () => map, again, arena: () => arena, arenaPanel, settings};
+window.viewer = {sights, loading, people, game, wield, hut: () => hut, smash, stock: () => stock, dress, person: () => person, kick, dodge, draw, hero: () => hero, advance, weapon, reach, swing, guard, turn, free, play, sound, hear, arc, sparkle, begin, stop, release, strike, card, effects, me, mob, spawn, shoo, shots, drink, cam, keys, stick, jump, choose, state: () => ({triangles: hero && hero.triangles, places: Object.keys(stock).length}), map: () => map, again, arena: () => arena, arenaPanel, settings};
 // The page can stay open for days on a phone. When you come back to it, look whether there is a newer game.
 { const stamp = () => fetch(new URL('viewer.js', base), {method: 'HEAD', cache: 'no-store'}).then(r => r.ok ? r.headers.get('last-modified') : null).catch(() => null), mine = stamp();
   for (const page of ['index.html', './']) fetch(new URL(page, base), {cache: 'reload'}).catch(() => {});                             // so the icon on the home screen opens this version too

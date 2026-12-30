@@ -32,6 +32,10 @@ export const breathe = (air, rest, dt, guarding = false, rate = 26) => rest > 0 
 /** A guard that has only just gone up (seconds since) does more than stop the blow: it throws the attacker open. */
 export const parried = up => up > .1 && up < .3;
 
+/** True Strike, while it is switched on, takes a little mana from every swing. Without enough left the swing is an ordinary one. Returns [mana left, whether it worked]. */
+export const MANA = {full: 100, strike: 12, back: 4};                  // back: a second
+export const channel = (mana, on) => on && mana >= MANA.strike ? [mana - MANA.strike, true] : [mana, false];
+
 /** One attack roll. With advantage: two d20, the higher counts. 20 is always clean and doubles the dice, 1 never is. Touching always costs at least 1. */
 export function attack(by, target, {advantage = false, force = 1} = {}, roll = die) {
   const d20 = advantage ? [roll(20), roll(20)] : [roll(20)], best = Math.max(...d20), total = best + by.hit;

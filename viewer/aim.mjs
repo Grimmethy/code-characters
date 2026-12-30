@@ -32,7 +32,7 @@ export function bend([x, y, z], aside, up) {
   const way = Math.atan2(x, z) + aside / Math.max(.2, Math.hypot(x, z)), rise = clamp(Math.asin(clamp(y, -1, 1)) + up, -1.5, 1.5); return [Math.sin(way) * Math.cos(rise), Math.sin(rise), Math.cos(way) * Math.cos(rise)];
 }
 /** A thumb held away from where it landed turns the view: the further, the faster, and near the middle not at all. dx, dy in pixels; returns how fast, 0 to 1, each way. */
-export const REST = 9, FAR = 58, QUICK = 2.1;                          // pixels that do nothing, pixels for full speed, radians a second at full speed
-export function lean(dx, dy) { const l = Math.hypot(dx, dy); if (l <= REST) return [0, 0]; const v = Math.min(1, (l - REST) / (FAR - REST)) ** 1.6; return [dx / l * v, dy / l * v]; }
+export const REST = 9, FAR = 58, QUICK = 1;                          // pixels that do nothing, pixels for full speed, radians a second at full speed
+export function lean(dx, dy) { const l = Math.hypot(dx, dy); if (l <= REST) return [0, 0]; const v = Math.min(1, (l - REST) / (FAR - REST)) ** 1.15; return [dx / l * v, dy / l * v]; }
 /** How far along the line from `eye` towards `dir` a point is, and how far beside the line it lies. */
 export function beside(eye, dir, p) { const d = p.map((v, i) => v - eye[i]), along = d[0] * dir[0] + d[1] * dir[1] + d[2] * dir[2]; return [along, Math.hypot(...d.map((v, i) => v - dir[i] * along))]; }

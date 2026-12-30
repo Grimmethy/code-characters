@@ -31,3 +31,6 @@ test('the perceptive see an attack coming from further away', () => { near(R.sig
 test('breath comes back only after a rest, slower behind a guard, and never past full', () => {
   assert.deepEqual(R.breathe(50, .5, .1), [50, .4]); near(R.breathe(50, 0, 1)[0], 76); near(R.breathe(50, 0, 1, true)[0], 63); assert.equal(R.breathe(95, 0, 1)[0], R.FULL); });
 test('only a guard that has just gone up throws the attacker open', () => { assert.equal(R.parried(.05), false); assert.equal(R.parried(.2), true); assert.equal(R.parried(.5), false); });
+test('True Strike costs a little mana a swing, and nothing when it is off or you have too little', () => {
+  assert.deepEqual(R.channel(100, false), [100, false]); assert.deepEqual(R.channel(100, true), [100 - R.MANA.strike, true]); assert.deepEqual(R.channel(R.MANA.strike - 1, true), [R.MANA.strike - 1, false]);
+});

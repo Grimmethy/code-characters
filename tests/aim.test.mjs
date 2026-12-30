@@ -24,5 +24,5 @@ test('bending a direction turns it by that angle', () => { const d = [.6, 0, .8]
 test('how far along and how far beside', () => { const [a, b] = beside([0, 0, 0], [0, 0, 1], [.3, .4, 7]); assert.ok(Math.abs(a - 7) < 1e-9 && Math.abs(b - .5) < 1e-9); });
 test('the thumb: still in the middle, faster further out, never past full speed', () => {
   assert.deepEqual(lean(0, 0), [0, 0]); assert.deepEqual(lean(REST, 0), [0, 0]); const v = [15, 25, 40, FAR].map(x => lean(x, 0)[0]); for (let i = 1; i < v.length; i++) assert.ok(v[i] > v[i - 1]);
-  assert.ok(v[0] < .06); assert.equal(v.at(-1), 1); assert.ok(Math.abs(Math.hypot(...lean(-300, 400)) - 1) < 1e-9); assert.ok(lean(-300, 400)[0] < 0);
+  assert.ok(v[0] < .1); assert.equal(v.at(-1), 1); assert.ok(Math.abs(Math.hypot(...lean(-300, 400)) - 1) < 1e-9); assert.ok(lean(-300, 400)[0] < 0);
 });
