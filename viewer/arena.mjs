@@ -2,7 +2,7 @@
 export const USUAL = {size: 14, hills: .35, bare: .2, trees: .05, seed: 1};
 export const LIMITS = {size: [8, 30, 1], hills: [0, .8, .05], bare: [0, 1, .05], trees: [0, .3, .01]};
 export const GRASS = 0, DIRT = 1, STONE = 2, [NOTHING, YARD, FENCE, HOUSE, GATE, SCARECROW, HOVEL, DOORSTEP, TREE] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
-export const MODELS = ['house', 'hovel', 'post', 'rail', 'scarecrow', 'rock-1', 'rock-2', 'rock-3', 'tree-1', 'tree-2', 'pine', 'tuft', 'flower', 'mushroom'];
+export const MODELS = ['house', ...Array.from({length: 8}, (_, i) => 'hovel-' + i), 'hovel-rubble', 'post', 'rail', 'scarecrow', 'rock-1', 'rock-2', 'rock-3', 'tree-1', 'tree-2', 'pine', 'tuft', 'flower', 'mushroom'];
 const TILE = 11;                                                        // numbers for each tile, see hexgrid-wasm
 
 /** Settings that make sense, whatever was stored. */
@@ -53,7 +53,7 @@ export function stand(map, ground) {
   for (const t of map.tiles) {
     if (t.ground === STONE) { const s = r(1, 1.2); put(one(['rock-1', 'rock-2', 'rock-3']), t.x, t.y - .1, t.z, round(), 1.12, s, 1.12); continue; }
     if (t.thing === HOUSE) put('house', t.x, t.y, t.z, inward(t));
-    if (t.thing === HOVEL) put('hovel', t.x, t.y, t.z, Math.atan2(-dx, -dz));
+    if (t.thing === HOVEL) for (const m of MODELS) if (m.startsWith('hovel')) put(m, t.x, t.y, t.z, Math.atan2(-dx, -dz));
     if (t.thing === FENCE) put('post', t.x, t.y, t.z, round());
     if (t.thing === SCARECROW) put('scarecrow', t.x, t.y, t.z, inward(t) + Math.PI);
     if (t.thing === TREE) { const s = r(.8, 1.25); put(one(['tree-1', 'tree-2', 'pine']), t.x, t.y, t.z, round(), s); }
@@ -70,7 +70,7 @@ export function heights(map, ground, step = map.options.size > 18 ? .35 : .2) {
   return {n, step, half, data};
 }
 /** Big things a camera should not be inside: x, z, how wide, how high the top is. */
-export const solids = map => map.tiles.flatMap(t => t.ground === STONE ? [[t.x, t.z, 1, t.y + 2.3]] : t.thing === HOUSE ? [[t.x, t.z, 1.05, t.y + 2.2]] : t.thing === HOVEL ? [[t.x, t.z, 1.1, t.y + 1.5]] : []);
+export const solids = (map, hut = true) => map.tiles.flatMap(t => t.ground === STONE ? [[t.x, t.z, 1, t.y + 2.3]] : t.thing === HOUSE ? [[t.x, t.z, 1.05, t.y + 2.2]] : t.thing === HOVEL && hut ? [[t.x, t.z, 1.1, t.y + 1.5]] : []);
 /** How far you can see from a to b before something big is in the way: 1 is all the way. */
 export function clear(list, a, b) {
   const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l = dx * dx + dz * dz; let best = 1; if (l < 1e-9) return 1;

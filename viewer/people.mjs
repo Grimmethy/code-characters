@@ -1,10 +1,10 @@
 // Ten people you can make and keep. Races, sliders, the maths that reshapes a body, and saving. Nothing here draws or asks the page anything.
-import {none, honest, armed} from './shop.mjs';
+import {none, honest, armed, shielded} from './shop.mjs';
 const U = 1 / 40, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mixed = (a, b, f) => a + (b - a) * f;
 export const PLACES = 10, KEY = 'code-characters.people';
 /** Body sliders: [words, least, most]. Height is in metres. */
 export const BODY = {height: ['Height', .7, 1.55], build: ['Build', .78, 1.35], belly: ['Belly', 0, 1], shoulders: ['Shoulders', .8, 1.3], hips: ['Hips', .8, 1.3], legs: ['Legs', .7, 1.5], arms: ['Arms', .85, 1.25], head: ['Head', .72, 1.15], ears: ['Ears', .6, 1.5], nose: ['Nose', .6, 1.6]};
-export const DYES = {skin: 'Skin', hair: 'Hair', eye: 'Eyes', top: 'Top', bottom: 'Bottoms', shoes: 'Shoes', belt: 'Belt', hat: 'Hat'};
+export const DYES = {skin: 'Skin', hair: 'Hair', eye: 'Eyes', top: 'Top', bottom: 'Bottoms', shoes: 'Shoes', belt: 'Belt', hat: 'Hat', style: 'Class style'};
 /** Sliders for one colour: hue in degrees, strength and brightness in percent. */
 export const COLOUR = [['Colour', 0, 360], ['Strength', 0, 100], ['Brightness', 6, 96]];
 const HAIRS = ['cropped', 'tousled', 'bob', 'long', 'curls', 'ponytail', 'braids', 'topknot', 'mohawk'], CRESTS = ['spikes', 'crown', 'fin'], TALL = ['tousled', 'topknot', 'mohawk', ...CRESTS];
@@ -21,20 +21,30 @@ export const RACES = {
   tiefling: race('Tiefling', {cha: 2, int: 1}, ['head-tiefling', 'ears-half', 'nose-fine', 'tail'], {height: 1.27, build: .94, legs: 1.25, head: .82}, {skin: [356, 52, 48], hair: [258, 30, 17], eye: [48, 95, 55]}, {horns: ['swept', 'curled', 'short']}),
   dragonborn: race('Dragonborn', {str: 2, cha: 1}, ['head-dragonborn', 'ears-frill'], {height: 1.42, build: 1.15, shoulders: 1.16, legs: 1.2, arms: 1.12, head: .86}, {skin: [18, 58, 42], hair: [32, 40, 28], eye: [46, 92, 52]}, {beard: false, hair: CRESTS}),
 };
-const CLOTHES = {top: ['shirt', 'tunic', 'vest', 'smock', 'patched'], bottom: ['trousers', 'breeches', 'mended', 'skirt', 'gown'], shoes: ['', 'shoes', 'boots', 'sandals', 'wraps'], belt: ['', 'belt', 'rope', 'sash'], hat: ['', 'cap', 'straw', 'hood', 'scarf']};
-const DYED = {top: [40, 32, 82], bottom: [30, 30, 36], shoes: [26, 45, 28], belt: [24, 50, 24], hat: [205, 30, 40]};
+const CLOTHES = {top: ['shirt', 'tunic', 'vest', 'smock', 'patched'], bottom: ['trousers', 'breeches', 'mended', 'skirt', 'gown'], shoes: ['', 'shoes', 'boots', 'sandals', 'wraps'], belt: ['', 'belt', 'rope', 'sash'], hat: ['', 'cap', 'straw', 'hood', 'scarf', 'pointed', 'feathered', 'leaves', 'circlet', 'headband', 'fur']};
+const style = (dye, hat = '', hatDye = null, long = false) => ({dye, hat, hatDye, long});
+/** Dressed like one of the twelve classes. Only looks: it changes nothing you can do. Each has its usual colour and hat; all of it can be changed afterwards. */
+export const STYLES = {barbarian: style([8, 52, 34], 'fur'), bard: style([338, 52, 40], 'feathered', [338, 52, 36]), cleric: style([44, 26, 84]), druid: style([96, 34, 40], 'leaves'), fighter: style([214, 34, 40]), monk: style([28, 74, 50], 'headband', [8, 62, 40]), paladin: style([216, 58, 42]),
+  ranger: style([124, 30, 28], 'hood', [124, 30, 28]), rogue: style([230, 12, 24], 'hood', [230, 12, 20]), sorcerer: style([354, 62, 34], 'circlet', [18, 92, 58], true), warlock: style([282, 34, 26], 'hood', [282, 34, 20], true), wizard: style([232, 50, 38], 'pointed', [232, 50, 34], true)};
+STYLES.cleric.long = true;
+const DYED = {top: [40, 32, 82], bottom: [30, 30, 36], shoes: [26, 45, 28], belt: [24, 50, 24], hat: [205, 30, 40], style: [214, 34, 40]};
 /** What this race can wear or grow, slot by slot. '' is nothing. */
-export const choices = r => ({hair: ['', ...RACES[r].hair], ...(RACES[r].beard ? {beard: ['', 'moustache', 'short', 'full', 'forked']} : {}), ...(RACES[r].horns ? {horns: RACES[r].horns} : {}), ...CLOTHES});
+export const choices = r => ({hair: ['', ...RACES[r].hair], ...(RACES[r].beard ? {beard: ['', 'moustache', 'short', 'full', 'forked']} : {}), ...(RACES[r].horns ? {horns: RACES[r].horns} : {}), style: ['', ...Object.keys(STYLES)], ...CLOTHES});
+/** Put on a class outfit with its own colour and hat, or take it off. */
+export function outfit(p, id) {
+  const was = STYLES[p.wear.style], now = STYLES[id]; if (was?.hat && p.wear.hat === was.hat) p.wear.hat = ''; p.wear.style = now ? id : ''; if (!now) return p;
+  p.colours.style = [...now.dye]; if (now.hat) { p.wear.hat = now.hat; if (now.hatDye) p.colours.hat = [...now.hatDye]; } return p;
+}
 /** A fresh commoner. */
 export function commoner(r) {
-  const k = RACES[r]; return {v: 1, race: r, name: '', gear: none(), body: {...k.body}, wear: {hair: k.hair[r === 'dragonborn' ? 0 : 1], ...(k.beard ? {beard: r === 'dwarf' ? 'full' : ''} : {}), ...(k.horns ? {horns: k.horns[0]} : {}), top: 'shirt', bottom: 'trousers', shoes: 'shoes', belt: 'rope', hat: ''},
+  const k = RACES[r]; return {v: 1, race: r, name: '', gear: none(), body: {...k.body}, wear: {hair: k.hair[r === 'dragonborn' ? 0 : 1], ...(k.beard ? {beard: r === 'dwarf' ? 'full' : ''} : {}), ...(k.horns ? {horns: k.horns[0]} : {}), style: '', top: 'shirt', bottom: 'trousers', shoes: 'shoes', belt: 'rope', hat: ''},
     colours: structuredClone({...DYED, ...k.colours})};
 }
 /** Another race, keeping the clothes and their colours. */
 export function become(p, r) { const n = commoner(r), can = choices(r); for (const s in n.wear) if (s !== 'beard' && s in p.wear && can[s].includes(p.wear[s])) n.wear[s] = p.wear[s]; for (const d in DYED) n.colours[d] = [...p.colours[d]]; n.name = p.name; n.gear = {...none(), ...p.gear}; return n; }
 export function anybody(roll = Math.random) {
   const of = a => a[Math.floor(roll() * a.length)], p = commoner(of(Object.keys(RACES))), can = choices(p.race), k = RACES[p.race];
-  for (const s in p.wear) p.wear[s] = of(can[s]);
+  for (const s in p.wear) p.wear[s] = of(can[s]); if (roll() < .5) p.wear.style = '';
   for (const b in BODY) p.body[b] = clamp(k.body[b] + (roll() - .5) * .5 * (BODY[b][2] - BODY[b][1]) * (b === 'height' ? .5 : 1), BODY[b][1], BODY[b][2]);
   for (const d in p.colours) p.colours[d] = d in DYED ? [Math.round(roll() * 360), Math.round(15 + roll() * 45), Math.round(22 + roll() * 55)] : p.colours[d].map((v, i) => Math.round(clamp(v + (roll() - .5) * [24, 24, 34][i], i ? COLOUR[i][1] : 0, COLOUR[i][2])));
   return p;
@@ -49,13 +59,15 @@ export function sound(p) {
 }
 export function saved(store) { let got = null; try { got = JSON.parse(store.getItem(KEY)); } catch { /* unreadable: start blank */ } const list = Array.isArray(got?.people) ? got.people : []; return {people: Array.from({length: PLACES}, (_, i) => sound(list[i])), last: Number.isInteger(got?.last) ? got.last : -1}; }
 export const keep = (store, all) => store.setItem(KEY, JSON.stringify(all));
+const HOODS = ['hood', 'fur'], BANDS = ['leaves', 'circlet', 'headband'];             // a band goes round the hair, a hood over it
 /** The pieces that make this person, body first. */
 export function pieces(p) {                                               // what is covered is left out, so nothing pokes through
-  const w = {...p.wear}, shod = ['shoes', 'boots'].includes(w.shoes), out = ['body', ...RACES[p.race].pieces.filter(n => !(shod && n === 'fur'))]; if (!shod) out.push('feet');
-  if (w.hat && w.hair && (w.hat === 'hood' || TALL.includes(w.hair))) w.hair = w.hair === 'mohawk' || CRESTS.includes(w.hair) ? '' : 'under';
-  if (w.hat === 'hood' && p.race === 'dragonborn') out.splice(out.indexOf('ears-frill'), 1);
+  const w = {...p.wear}, dressed = STYLES[w.style], shod = ['shoes', 'boots'].includes(w.shoes), out = ['body', ...RACES[p.race].pieces.filter(n => !(shod && n === 'fur'))]; if (!shod) out.push('feet');
+  if (w.hat && w.hair && (HOODS.includes(w.hat) || TALL.includes(w.hair)) && !BANDS.includes(w.hat)) w.hair = w.hair === 'mohawk' || CRESTS.includes(w.hair) ? '' : 'under';
+  if (HOODS.includes(w.hat) && p.race === 'dragonborn') out.splice(out.indexOf('ears-frill'), 1);
+  if (dressed) { delete w.top; delete w.belt; if (dressed.long && ['skirt', 'gown'].includes(w.bottom)) w.bottom = 'trousers'; if (!['skirt', 'gown'].includes(w.bottom)) out.push('hem-' + w.style); }
   if (['tunic', 'smock'].includes(w.top) && !['skirt', 'gown'].includes(w.bottom)) out.push('hem-' + w.top);
-  const g = p.gear || none(); if (g.weapon) out.push('weapon-' + g.weapon); if (g.shield) out.push('shield'); if (g.armour) out.push('armour-' + g.armour);
+  const g = p.gear || none(); if (g.weapon) out.push('weapon-' + g.weapon); if (shielded(g)) out.push('shield'); if (g.armour) out.push('armour-' + g.armour);
   return [...out, ...Object.entries(w).filter(([, v]) => v).map(([s, v]) => `${s}-${v}`)];
 }
 export const mod = v => Math.floor((v - 10) / 2);

@@ -28,7 +28,7 @@ test('the ground is whole: every side is shared by two triangles, and it lies wh
 test('one house, one hovel, a rock on every wall tile, a post on every fence tile, all on the ground', () => {
   for (const o of maps) {
     const m = w.make({...A.USUAL, ...o}), s = A.stand(m, w.ground), n = k => s[k].length / 7, count = f => m.tiles.filter(f).length;
-    assert.equal(n('house'), 1); assert.equal(n('hovel'), 1); assert.equal(n('scarecrow'), 1); assert.equal(n('rock-1') + n('rock-2') + n('rock-3'), 6 * o.size); assert.equal(n('post'), count(t => t.thing === A.FENCE)); assert.equal(n('rail'), m.rails.length);
+    assert.equal(n('house'), 1); for (const k of A.MODELS.filter(k => k.startsWith('hovel'))) assert.equal(n(k), 1); assert.equal(A.solids(m).length - A.solids(m, false).length, 1); assert.equal(n('scarecrow'), 1); assert.equal(n('rock-1') + n('rock-2') + n('rock-3'), 6 * o.size); assert.equal(n('post'), count(t => t.thing === A.FENCE)); assert.equal(n('rail'), m.rails.length);
     assert.equal(n('tree-1') + n('tree-2') + n('pine'), count(t => t.thing === A.TREE));
     for (const k of ['tuft', 'flower', 'mushroom', 'rail']) for (let i = 0; i < s[k].length; i += 7) assert.ok(Math.abs(s[k][i + 1] - w.ground(s[k][i], s[k][i + 2])) < 1e-6);
     assert.deepEqual(A.stand(m, w.ground), s);

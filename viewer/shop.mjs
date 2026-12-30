@@ -18,17 +18,25 @@ export const WEAPONS = Object.fromEntries([
 const suit = (name, cost, ac, dex = 9, str = 0) => ({name, cost: price(cost), ac, dex, str});
 export const ARMOUR = {padded: suit('Padded', '5 gp', 11), leather: suit('Leather', '10 gp', 11), 'studded-leather': suit('Studded leather', '45 gp', 12), hide: suit('Hide', '10 gp', 12, 2), 'chain-shirt': suit('Chain shirt', '50 gp', 13, 2), 'scale-mail': suit('Scale mail', '50 gp', 14, 2), breastplate: suit('Breastplate', '400 gp', 14, 2), 'half-plate': suit('Half plate', '750 gp', 15, 2), 'ring-mail': suit('Ring mail', '30 gp', 14, 0), 'chain-mail': suit('Chain mail', '75 gp', 16, 0, 13), splint: suit('Splint', '200 gp', 17, 0, 15), plate: suit('Plate', '1500 gp', 18, 0, 15)};
 export const SHIELD = 1000, POTION = 5000;
-export const none = () => ({weapon: '', shield: false, armour: '', potions: 0});
-export const spent = g => (WEAPONS[g.weapon]?.cost || 0) + (g.shield ? SHIELD : 0) + (ARMOUR[g.armour]?.cost || 0) + g.potions * POTION;
+/** `weapons` is everything you carry, `weapon` the one in your hand; '' is bare fists. A shield waits on your back while both hands are full. */
+export const none = () => ({weapon: '', weapons: [], shield: false, armour: '', potions: 0});
+export const spent = g => g.weapons.reduce((n, w) => n + WEAPONS[w].cost, 0) + (g.shield ? SHIELD : 0) + (ARMOUR[g.armour]?.cost || 0) + g.potions * POTION;
 export const left = g => BUDGET - spent(g);
+export const shielded = g => g.shield && !WEAPONS[g.weapon]?.two;
 export const twoHands = g => { const w = WEAPONS[g.weapon]; return !!w && (w.two || (w.versatile > 0 && !g.shield)); };
-/** Change one thing. Whatever it replaces goes back for its full price. Returns the new gear, or null when the money or the hands do not stretch to it. */
+/** Buy something. A weapon joins the ones you have and goes into your hand; new armour replaces the old, which goes back for its full price. Returns the new gear, or null when the money does not stretch to it. */
 export function buy(g, what, value) {
-  const n = {...g, [what]: value}; if (what === 'weapon' && WEAPONS[value]?.two) n.shield = false; if (what === 'shield' && value && WEAPONS[g.weapon]?.two) return null; return left(n) < 0 ? null : n;
+  const n = what === 'weapon' ? {...g, weapon: value, weapons: g.weapons.includes(value) ? g.weapons : [...g.weapons, value]} : {...g, [what]: value}; return left(n) < 0 ? null : n;
 }
+/** Hand a weapon back for what it cost. */
+export function giveBack(g, id) { const weapons = g.weapons.filter(w => w !== id); return {...g, weapons, weapon: g.weapon === id ? weapons.at(-1) || '' : g.weapon}; }
+/** Take one of your weapons in hand. Bare fists always work. */
+export const hold = (g, id) => id === '' || g.weapons.includes(id) ? {...g, weapon: id} : g;
+/** What comes after the one in your hand: your weapons in the order you bought them, then your fists. */
+export const after = g => { const all = [...g.weapons, '']; return all[(all.indexOf(g.weapon) + 1) % all.length]; };
 /** Saved gear is only believed when the money covers it. */
 export function honest(g) {
-  const n = none(); if (!g || typeof g !== 'object') return n; if (Object.hasOwn(WEAPONS, g.weapon)) n.weapon = g.weapon; if (Object.hasOwn(ARMOUR, g.armour)) n.armour = g.armour; n.shield = g.shield === true && !WEAPONS[n.weapon]?.two;
+  const n = none(); if (!g || typeof g !== 'object') return n; n.weapons = [...new Set(Array.isArray(g.weapons) ? g.weapons : [g.weapon])].filter(w => typeof w === 'string' && Object.hasOwn(WEAPONS, w)); if (n.weapons.includes(g.weapon)) n.weapon = g.weapon; if (Object.hasOwn(ARMOUR, g.armour)) n.armour = g.armour; n.shield = g.shield === true;
   if (Number.isInteger(g.potions) && g.potions > 0) n.potions = Math.min(g.potions, BUDGET / POTION | 0); return left(n) < 0 ? none() : n;
 }
 export const money = c => [[100, 'gp'], [10, 'sp'], [1, 'cp']].map(([v, n], i, a) => [Math.floor(i ? c % a[i - 1][0] / v : c / v), n]).filter(([n]) => n).map(p => p.join(' ')).join(' ') || '0 gp';
@@ -36,7 +44,7 @@ const mod = v => Math.floor((v - 10) / 2), HEAVY = 1.25;
 /** Ability scores and gear to what a fight needs. Bare fists do 1. */
 export function armed(s, g) {
   const w = WEAPONS[g.weapon], a = ARMOUR[g.armour], both = twoHands(g), by = !w ? mod(s.str) : w.shot && !w.finesse ? mod(s.dex) : w.finesse ? Math.max(mod(s.str), mod(s.dex)) : mod(s.str);
-  return {...s, ac: (a ? a.ac + Math.min(a.dex, mod(s.dex)) : 10 + mod(s.dex)) + (g.shield ? 2 : 0), weapon: w ? w.name.toLowerCase() : 'fists', dice: w ? w.dice : 1, sides: w ? both && w.versatile || w.sides || 1 : 1, bonus: w?.shot === 'net' ? 0 : by, hit: 2 + by, metal: false, ...(w?.shot ? {shot: w.shot, far: w.far * .3048} : {}),
+  return {...s, ac: (a ? a.ac + Math.min(a.dex, mod(s.dex)) : 10 + mod(s.dex)) + (shielded(g) ? 2 : 0), weapon: w ? w.name.toLowerCase() : 'fists', dice: w ? w.dice : 1, sides: w ? both && w.versatile || w.sides || 1 : 1, bonus: w?.shot === 'net' ? 0 : by, hit: 2 + by, metal: false, ...(w?.shot ? {shot: w.shot, far: w.far * .3048} : {}),
     effort: w ? w.loading ? 1.9 : w.heavy ? HEAVY : w.light ? .8 : 1 : .8, quick: w ? w.heavy ? .82 : w.light ? 1.12 : 1 : 1.12, pace: a && s.str < a.str ? .67 : 1};
 }
 export const about = w => [w.shot === 'net' ? 'holds a goblin still' : w.sides ? `${w.dice}d${w.sides}` : '1 damage', w.versatile && `1d${w.versatile} without a shield`, w.two && 'both hands', w.finesse && 'strength or dexterity', w.heavy && 'slow, heavy', w.light && 'quick', w.loading && 'tiring to load', w.shot && `${w.far} feet`].filter(Boolean).join(', ');

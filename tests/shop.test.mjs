@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {WEAPONS, ARMOUR, BUDGET, none, buy, left, spent, honest, armed, twoHands, money} from '../viewer/shop.mjs';
-import {commoner, stats, sound, pieces, become} from '../viewer/people.mjs';
+import {WEAPONS, ARMOUR, BUDGET, none, buy, giveBack, hold, after, shielded, left, spent, honest, armed, twoHands, money} from '../viewer/shop.mjs';
+import {commoner, stats, sound, pieces, become, outfit, STYLES} from '../viewer/people.mjs';
 import {attack} from '../viewer/rules.mjs';
-const plain = {str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10, hp: 8}, with_ = g => ({...none(), ...g});
+const plain = {str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10, hp: 8}, with_ = g => ({...none(), ...(g.weapon ? {weapons: [g.weapon]} : {}), ...g});
 test('all 37 weapons of the open rules, and every one can be bought with the starting gold', () => {
   assert.equal(Object.keys(WEAPONS).length, 37); for (const id in WEAPONS) assert.ok(buy(none(), 'weapon', id), id);
   assert.deepEqual([WEAPONS.greatsword.dice, WEAPONS.greatsword.sides, WEAPONS.greatsword.cost], [2, 6, 5000]); assert.equal(WEAPONS.dart.cost, 5); assert.equal(WEAPONS.longbow.far, 150);
@@ -14,11 +14,11 @@ test('every weapon and every suit in reach has a model', () => {
   assert.deepEqual([...names('WEAPONS')].sort(), Object.keys(WEAPONS).sort()); assert.deepEqual([...names('ARMOUR')].sort(), Object.keys(ARMOUR).filter(a => ARMOUR[a].cost <= BUDGET).sort());
 });
 test('money: what you give back is worth what you paid, and you never go below nothing', () => {
-  let g = buy(none(), 'weapon', 'longsword'); assert.equal(left(g), 11000); g = buy(g, 'weapon', 'club'); assert.equal(left(g), 12490); assert.equal(money(left(g)), '124 gp 9 sp');
-  assert.equal(buy(none(), 'armour', 'plate'), null); g = buy(buy(none(), 'potions', 2), 'weapon', 'longbow'); assert.equal(g, null); assert.equal(left(buy(none(), 'weapon', '')), BUDGET); assert.equal(money(0), '0 gp'); assert.equal(money(5), '5 cp');
+  let g = buy(none(), 'weapon', 'longsword'); assert.equal(left(g), 11000); g = giveBack(buy(g, 'weapon', 'club'), 'longsword'); assert.equal(g.weapon, 'club'); assert.equal(left(g), 12490); assert.equal(money(left(g)), '124 gp 9 sp');
+  assert.equal(buy(none(), 'armour', 'plate'), null); g = buy(buy(none(), 'potions', 2), 'weapon', 'longbow'); assert.equal(g, null); assert.equal(left(giveBack(buy(none(), 'weapon', 'net'), 'net')), BUDGET); assert.equal(money(0), '0 gp'); assert.equal(money(5), '5 cp');
 });
-test('hands: a two-handed weapon puts the shield back, and a shield needs a free hand', () => {
-  const g = buy(buy(none(), 'shield', true), 'weapon', 'maul'); assert.equal(g.shield, false); assert.equal(buy(g, 'shield', true), null);
+test('hands: a shield waits while both hands are full and comes back afterwards', () => {
+  const g = buy(buy(buy(none(), 'shield', true), 'weapon', 'mace'), 'weapon', 'maul'); assert.equal(g.shield, true); assert.equal(shielded(g), false); assert.equal(armed(plain, g).ac, 10); assert.equal(armed(plain, hold(g, 'mace')).ac, 12); assert.equal(armed(plain, hold(g, '')).ac, 12);
   assert.equal(twoHands(with_({weapon: 'longsword'})), true); assert.equal(twoHands(with_({weapon: 'longsword', shield: true})), false); assert.equal(twoHands(with_({weapon: 'mace'})), false);
   assert.equal(armed(plain, with_({weapon: 'longsword'})).sides, 10); assert.equal(armed(plain, with_({weapon: 'longsword', shield: true})).sides, 8);
 });
@@ -34,5 +34,21 @@ test('gear is saved with the person, and nonsense or free gold is not believed',
   const p = commoner('elf'); p.gear = with_({weapon: 'rapier', shield: true, armour: 'leather', potions: 1}); assert.deepEqual(sound(JSON.parse(JSON.stringify(p))).gear, p.gear); assert.deepEqual(become(p, 'dwarf').gear, p.gear);
   assert.ok(['weapon-rapier', 'shield', 'armour-leather'].every(n => pieces(p).includes(n))); assert.equal(stats(p).ac, 14);
   const old = commoner('human'); delete old.gear; assert.deepEqual(sound(old).gear, none());
-  for (const g of [{armour: 'plate'}, {potions: 3, weapon: 'longbow'}, {weapon: 'constructor'}, {weapon: 7}, 'x', null]) assert.deepEqual(honest(g), none(), JSON.stringify(g)); assert.ok(spent(honest({potions: 99})) <= BUDGET); assert.equal(honest({weapon: 'maul', shield: true}).shield, false);
+  for (const g of [{armour: 'plate'}, {potions: 3, weapon: 'longbow'}, {weapon: 'constructor'}, {weapon: 7}, 'x', null]) assert.deepEqual(honest(g), none(), JSON.stringify(g)); assert.ok(spent(honest({potions: 99})) <= BUDGET); assert.deepEqual(honest({weapon: 'maul', shield: true}).weapons, ['maul']);
+});
+test('several weapons: the next one, fists last, and somebody with only a net can still punch', () => {
+  let g = buy(buy(none(), 'weapon', 'net'), 'weapon', 'club'); assert.deepEqual([g.weapon, g.weapons], ['club', ['net', 'club']]); assert.equal(after(g), ''); assert.equal(after(hold(g, '')), 'net'); assert.equal(after(hold(g, 'net')), 'club');
+  assert.equal(hold(g, 'pike'), g); assert.equal(left(buy(g, 'weapon', 'net')), left(g)); assert.equal(after(giveBack(g, 'club')), ''); assert.equal(after(none()), '');
+  const fists = armed(plain, hold(buy(none(), 'weapon', 'net'), '')); assert.equal(fists.shot, undefined); const r = attack(fists, {ac: 30}, {}, () => 2); assert.equal(r.damage, 1); assert.equal(armed({...plain, str: 14}, none()).bonus + 1, 3);
+});
+test('a character saved before there were several weapons keeps the one they had', () => { assert.deepEqual(honest({weapon: 'net', shield: false, armour: '', potions: 1}), {...none(), weapon: 'net', weapons: ['net'], potions: 1}); });
+test('gear you cannot have: twice the same, unknown, or more than the money', () => { assert.deepEqual(honest({weapon: 'club', weapons: ['club', 'club', 'toString', 5]}).weapons, ['club']); assert.deepEqual(honest({weapons: ['longbow', 'greatsword', 'hand-crossbow']}), none()); assert.equal(honest({weapon: 'pike', weapons: ['club']}).weapon, ''); });
+test('class outfits: twelve, only looks, for every race', () => {
+  assert.equal(Object.keys(STYLES).length, 12); const bare = commoner('dwarf'); bare.gear = with_({weapon: 'greataxe', armour: 'hide'});
+  for (const id in STYLES) for (const race of ['human', 'dragonborn', 'gnome']) {
+    const p = commoner(race), was = stats(p); outfit(p, id); assert.deepEqual(stats(p), was); const n = pieces(p); assert.ok(n.includes('style-' + id) && n.includes('hem-' + id)); assert.ok(!n.some(x => /^(top|belt)-/.test(x)), id); if (STYLES[id].hat) assert.ok(n.includes('hat-' + STYLES[id].hat));
+    assert.deepEqual(sound(JSON.parse(JSON.stringify(p))).wear, p.wear); p.wear.bottom = 'skirt'; assert.equal(pieces(p).includes('hem-' + id), STYLES[id].long); assert.equal(pieces(p).includes('bottom-skirt'), !STYLES[id].long);
+    outfit(p, ''); assert.equal(p.wear.hat, ''); assert.ok(pieces(p).includes('top-shirt'));
+  }
+  const p = commoner('elf'); outfit(p, 'wizard'); p.wear.hat = 'straw'; outfit(p, 'monk'); assert.equal(p.wear.hat, 'headband'); p.wear.hat = 'cap'; outfit(p, ''); assert.equal(p.wear.hat, 'cap'); assert.equal(become(p, 'human').wear.style, '');
 });

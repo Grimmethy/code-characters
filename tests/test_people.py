@@ -5,7 +5,7 @@ import numpy as np
 
 from code_characters import people, rig
 
-DYES = {"skin", "hair", "eye", "top", "bottom", "shoes", "belt", "hat", "plain"}
+DYES = {"skin", "hair", "eye", "top", "bottom", "shoes", "belt", "hat", "style", "plain"}
 
 
 class Pieces(unittest.TestCase):

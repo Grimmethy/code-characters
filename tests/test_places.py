@@ -21,7 +21,7 @@ class Places(unittest.TestCase):
 
     def test_everything_reaches_the_ground(self):
         for n, v in self.points.items():
-            if n != "rail":
+            if n != "rail" and not n.startswith("hovel"):
                 self.assertLess(v[:, 2].min(), .5, n)
 
     def test_the_wall_is_taller_than_anybody_and_the_fence_is_not(self):
@@ -34,8 +34,10 @@ class Places(unittest.TestCase):
         self.assertAlmostEqual(np.ptp(self.points["rail"][:, 1]) / 40, 1, delta=.05)
 
     def test_house_and_hovel_fit_their_tile(self):
-        for n in ("house", "hovel"):
-            v = self.points[n]
+        hut = np.concatenate([self.points[f"hovel-{i}"] for i in range(places.CHUNKS)])
+        self.assertLess(hut[:, 2].min(), .5)
+        self.assertLess(self.points["hovel-rubble"][:, 2].min(), .5)
+        for n, v in (("house", self.points["house"]), ("hovel", hut)):
             body = v[(v[:, 2] > 6) & (v[:, 2] < 30) & (v[:, 1] > -44)]                       # what stands beside the door is outside on purpose
             self.assertLess(np.hypot(body[:, 0], body[:, 1]).max() / 40, 1.3, n)
 

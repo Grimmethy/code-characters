@@ -25,6 +25,16 @@ A new character has 125 gold, the average of a fighter's 5d4 x 10. The shop sell
 
 Weapon, armour and price data: System Reference Document 5.1 by Wizards of the Coast LLC, licensed under [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode).
 
+You can carry as many weapons as your gold allows and change in the arena: the button above Jump, or X (1 to 9 pick one, 0 is your bare fists). Fists always work.
+
+## Class outfits, and a hovel you can break
+
+![Twelve class outfits, and the hovel falling apart](docs/classes.jpg)
+
+Under Clothes there is an outfit for each of the twelve classes of the open rules, on every race, with its own colour, hem and hat. They are only for looks: anybody can wear any of them and use everything. The models are in `code_characters/classes.py`.
+
+The goblin hovel has 27 hit points and armour class 11, a big sturdy thing in the open rules. It comes apart in eight pieces, and an angry goblin runs out when you hit it. Once it is down no more goblins come; *Arena, New layout* or entering again puts up a new one. The rules are in `viewer/hut.mjs`.
+
 **On your phone's home screen:** serve `viewer/` from an `https` address, open it in Chrome and choose *Add to Home screen*. It then opens full screen and sideways, like an app. Characters are kept per address; to take them to a new one, open the old address with `?to=https://the-new-one/index.html` and press the button.
 
 ## Make your own

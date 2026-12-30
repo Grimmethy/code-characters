@@ -62,7 +62,11 @@ def house(p):
     p.box((15, 9, h + 45), (12.5, 12.5, 4), STONE)
 
 
+CHUNKS = 8
+
+
 def hovel(p):
+    """The whole hut. What is lying in front of it comes after `p.yard`; that stays when the hut is gone."""
     prof = [(41, -2), (39, 7), (35, 20), (27, 34), (16, 45), (7, 50), (.1, 51)]
     T = lathe(prof, (0, 0, 0), n=40, rows=26)
     v = T.reshape(-1, 3)
@@ -92,6 +96,7 @@ def hovel(p):
             p.add(ball((x + e, -41.4, z), (.9, .7, .9), .4), "#ffe05a", 1.)
     p.beam((13, 9, 40), (22, 12, 68), 4, "#54504b", 9)                                       # a stovepipe, bent
     p.add(lathe([(7, 0), (4.4, 4), (.1, 6)], (22.5, 12, 69), n=12, rows=4), "#6a655e")
+    p.yard = len(p.S)
     for s, x in ((-1, -25), (1, 27)):                                                        # a skull on a stick each side, sheep by the look of it
         p.beam((x, -46, -1), (x + s, -46, 33), 1.3, WOOD)
         p.add(ball((x + s, -46.5, 36), (3.6, 4.4, 3.6), .5), "#e9e0c8")
@@ -104,6 +109,41 @@ def hovel(p):
         d = p.r.normal(0, 1, 2)
         d = d / np.hypot(*d) * 4
         p.add(tube([(x - d[0], y - d[1], 1), (x + d[0], y + d[1], 1)], .7, 3, 5), "#e4dabf")
+
+
+def chunk_of(c):
+    """Which of the eight pieces a point belongs to: 0 the top, 1 to 3 the middle, 4 to 7 the bottom."""
+    x, y, z = c
+    a = (math.degrees(math.atan2(y, x)) + 90) % 360
+    return 0 if z > 37 else 1 + int(a // 120) if z > 17 else 4 + int((a + 45) % 360 // 90)
+
+
+def chunk(i):
+    """One piece of the hut, the way it comes off when it is broken."""
+    def f(p):
+        hovel(p)
+        for T, colour, metal, glow in p.S[:p.yard]:
+            T = np.asarray(T).reshape(-1, 3, 3)
+            whole = len(T) > 1500                                                            # the wall is cut up, everything else goes with one piece
+            mine = np.array([chunk_of(c) == i for c in T.mean(1)]) if whole else np.full(len(T), chunk_of(T.reshape(-1, 3).mean(0)) == i)
+            if mine.any():
+                p.kept = getattr(p, "kept", []) + [((np.concatenate([T[mine], T[mine][:, ::-1] * .97]) if whole else T[mine]), colour, metal, glow)]      # a wall has an inside
+        p.S = p.kept
+    return f
+
+
+def rubble(p):
+    """What is left when it is gone, and what always lay in front."""
+    hovel(p)
+    p.S = p.S[p.yard:]
+    for i in range(26):
+        a, d = p.r.uniform(0, 6.28), 28 * p.r.uniform(0, 1) ** .5
+        p.add(ball((d * math.cos(a), d * math.sin(a), p.r.uniform(0, 5)), (p.r.uniform(4, 9), p.r.uniform(4, 9), p.r.uniform(2, 5)), .4, turn(0, 0, p.r.uniform(0, 90))), ["#6d5539", "#7d6344", "#5b4830", "#8a7048"][i % 4])
+    for i in range(6):
+        a = p.r.uniform(0, 6.28)
+        c = np.array([16 * math.cos(a), 16 * math.sin(a), 5])
+        d = np.array([math.cos(a + 1.3), math.sin(a + 1.3), .16]) * 13
+        p.beam(tuple(c - d), tuple(c + d), 1.5, [WOOD, DARK][i % 2])
 
 
 def post(p):
@@ -184,7 +224,7 @@ def mushroom(p):
     p.add(lathe([(w, 1.5 * w), (w * .92, 1.8 * w), (w * .55, 2.15 * w), (.01, 2.32 * w)], (.1, 0, 0), n=14, rows=5), "#c8453a")
 
 
-PLACES = {"house": (house, 1), "hovel": (hovel, 4), "post": (post, 1), "rail": (rail, 1), "scarecrow": (scarecrow, 3),
+PLACES = {"house": (house, 1), **{f"hovel-{i}": (chunk(i), 4) for i in range(CHUNKS)}, "hovel-rubble": (rubble, 4), "post": (post, 1), "rail": (rail, 1), "scarecrow": (scarecrow, 3),
           "rock-1": (rock, 1), "rock-2": (rock, 2), "rock-3": (rock, 3), "tree-1": (tree, 1), "tree-2": (tree, 5), "pine": (pine, 1),
           "tuft": (tuft, 1), "flower": (flower, 1), "mushroom": (mushroom, 1)}
 

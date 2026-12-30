@@ -587,12 +587,12 @@ def hood(p):
     p.part = "hat"
     u, w = np.linspace(-.12, 1.02, p.n(40))[:, None], np.linspace(-42, 222, p.n(64))[None]
     e, a = u * math.pi / 2, np.radians(w)
-    P = np.stack([6.0 * np.cos(e) * np.cos(a), 5.9 * np.cos(e) * np.sin(a) + .9 + 1.6 * np.sin(e) ** 3, 30.2 + 5.9 * np.sin(e) + 0 * a], -1)
+    P = np.stack([6.3 * np.cos(e) * np.cos(a), 6.2 * np.cos(e) * np.sin(a) + .9 + 1.6 * np.sin(e) ** 3, 30.2 + 6.1 * np.sin(e) + 0 * a], -1)
     p.add(both(grid(P)))
     p.add(tube(np.concatenate([P[:, 0], P[::-1, -1]]), .38, p.n(80), 6), MID)
     p.add(lathe([(6.2, 21.6), (5.6, 23.2), (3.4, 25.0), (2.6, 25.8)], (0, .4, 0), sy=.82, n=p.n(70), rows=p.n(26)), part="body")
     p.add(tube([(-2.2, 6.0, 33.0), (0, 8.0, 32.4), (.5, 9.4, 29.6)], [2.0, 1.3, .1], p.n(24), p.n(24)))
-    p.add(lathe([(5.95, 25.2), (6.0, 27.5), (6.0, 30.4)], (0, .9, 0), n=p.n(64), rows=p.n(14), a0=-42, a1=222))
+    p.add(lathe([(6.2, 25.2), (6.3, 27.5), (6.3, 30.4)], (0, .9, 0), n=p.n(64), rows=p.n(14), a0=-42, a1=222))
 
 
 def scarf(p):
@@ -632,8 +632,8 @@ def pieces():
            "head-dragonborn": (dragon, "skin"), "feet": (feet, "skin"), **{n: (f, "hair" if n.startswith("hair") else "top" if n.startswith("hem") else "skin") for n, f in EXTRA.items()}}
     for slot, (dye, list_) in SLOTS.items():
         out.update({f"{slot}-{n}": (f, dye) for n, (_, f) in list_.items()})
-    from . import weapons                                    # they are drawn with the shapes above
-    return {**out, **weapons.pieces()}
+    from . import classes, weapons                           # they are drawn with the shapes above
+    return {**out, **classes.pieces(), **weapons.pieces()}
 
 
 def make(name, detail=.42):
@@ -644,4 +644,7 @@ def make(name, detail=.42):
 
 
 def listing():
-    return {"slots": {slot: [[n, words] for n, (words, _) in list_.items()] for slot, (_, list_) in SLOTS.items()}}
+    from . import classes
+    every = {**{slot: list_ for slot, (_, list_) in SLOTS.items()}, "style": classes.STYLES}
+    every["hat"] = {**HATS, **classes.HATS}
+    return {"slots": {slot: [[n, words] for n, (words, _) in list_.items()] for slot, list_ in every.items()}}
