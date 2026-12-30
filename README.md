@@ -55,12 +55,17 @@ To add a part, write one function in [`goblin.py`](code_characters/goblin.py) wi
 | Guard | hold the right button | hold Block |
 | Choose the side | the way the mouse last went: right, left or up | the way you last dragged, or flick the button |
 | Look around without turning | hold Alt | |
+| Kick, dodge | F, Shift | Kick, Dodge |
 | Jump, True Strike, call a goblin | space, E, G | the buttons |
 
 Esc gives the mouse back. You always face where the camera looks, so keep your attacker in view: a guard does nothing behind your back.
 
 - The swing decides whether you touch the goblin: the page follows the mace along its real path. The dice decide whether the blow is clean or glancing. A touch always costs at least 1 hit point.
 - **Goblins block.** They see the swing coming and put up a guard on the left, the right or above. The matching guard stops any swing, heavy ones too, so try another side.
+- **Kick** a goblin that hides behind its guard. It hardly hurts, but the guard flies open and your next swing rolls two dice.
+- **Parry:** the red mark flares just before a goblin swings. Put up the matching guard then, not earlier, and the goblin is wide open.
+- **Dodge** hops the way you are walking, or straight back. A goblin cannot turn once it swings.
+- **Breath** (the yellow bar) pays for swings, kicks and dodges. Your guard holds even without it. Goblins tire too: after a few blocked blows they cannot lift their weapon.
 - Timing and movement count. Running in hits harder, backing away hits softer.
 - A banner flies out with the result: Bonk!, Clang! for a metal hat, Tap! for a glancing blow, Clack! for a block, Whiff! for a miss.
 - **True Strike** (E) marks the nearest goblin within 30 feet. Your next swing at that goblin rolls two dice and keeps the better one.
@@ -77,7 +82,7 @@ The dice follow the open fifth-edition rules: d20 plus bonus against armour clas
 
 ## Use it in a game
 
-Each character is one `.glb` file with a skeleton of 19 bones and thirteen movements: `idle`, `run`, `jump`, `attack`, `attackL`, `attackH`, `blockR`, `blockL`, `blockH`, `cast`, `hurt`, `die` and `panic`. The format is glTF 2.0, which Godot, Blender and most engines read. The feet do not slide when the character moves 1.03 m for each second of `run` (times its `tall` setting).
+Each character is one `.glb` file with a skeleton of 19 bones and fifteen movements: `idle`, `run`, `jump`, `attack`, `attackL`, `attackH`, `blockR`, `blockL`, `blockH`, `cast`, `hurt`, `die`, `panic`, `kick` and `dodge`. The format is glTF 2.0, which Godot, Blender and most engines read. The feet do not slide when the character moves 1.03 m for each second of `run` (times its `tall` setting).
 
 So far it has only been tested in the viewer here, not yet inside an engine.
 

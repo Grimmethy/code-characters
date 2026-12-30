@@ -312,6 +312,38 @@ def die(u, way=GNOME):
     return R, M
 
 
+def kick(u, way=GNOME):
+    """Knee up, boot out, back. It lands at .45."""
+    up, out = ease(0, .22, u) - ease(.66, 1, u), ease(.24, .45, u) - ease(.52, .74, u)
+    y, z, pitch = through(u, [(0, .2, ANKLE, 0), (.24, -2.2, 8.4, 8), (.45, -11.2, 9.6, 34), (.54, -10.6, 9.4, 30), (.74, -2.4, 7, 6), (1, .2, ANKLE, 0)])
+    R, M = {}, {"hips": np.array([0, -1.4 * out, -.12 - .5 * up - way.crouch * (1 - .5 * up)])}
+    R["hips"] = turn(-7 * out, 0, 10 * out)
+    R["chest"] = turn(way.lean * (1 - .6 * up) - 15 * out, way.slump, -8 * out)
+    R["head"] = turn(8 * out, -way.tilt, 0)
+    follow(R, 12 * out, -9 * out, 16 * out)
+    leg(R, M["hips"], "R", (y, z), pitch)
+    leg(R, M["hips"], "L", (.2 + .8 * up, ANKLE), 0)
+    arm(R, "R", REST["handR"] + np.array([-1.6, 1.6, 2.4]) * up, STAFF, (-1, .5, -.6))
+    arm(R, "L", REST["handL"] + np.array([4.6, .6, 4.4]) * up, FIST, (1, .5, -.6))
+    return R, M
+
+
+def dodge(u, way=GNOME):
+    """A quick low hop, tucked in. Where it goes is up to the game."""
+    low, air = ease(0, .16, u) - ease(.72, 1, u), 4 * np.clip((u - .1) / .66, 0, 1) * (1 - np.clip((u - .1) / .66, 0, 1))
+    h = 2.6 * air
+    R, M = {}, {"hips": np.array([0, 0, h - 3.4 * low - .12 - way.crouch * (1 - low)])}
+    R["hips"] = turn(6 * low)
+    R["chest"] = turn(way.lean * (1 - low) + 20 * low, way.slump, 6 * low)
+    R["head"] = turn(-6 * low, -way.tilt * (1 - low), 0)
+    follow(R, 16 * air, -12 * air, 24 * air)
+    for s, f in (("R", 1.), ("L", -.8)):
+        leg(R, M["hips"], s, (.2 + 2.6 * low * f, ANKLE + h + 1.8 * air), -20 * air * f)
+    arm(R, "R", REST["handR"] + np.array([1.2, -1.2, 2.2]) * low, STAFF, (-1, .5, -.6))
+    arm(R, "L", REST["handL"] + np.array([1.4, -1.4, 2.4]) * low, FIST, (1, .5, -.6))
+    return R, M
+
+
 def panic(u, way=GNOME):
     """The run, upright and flailing: both arms wave in the air, the head goes everywhere."""
     R, M = run(u, way)
@@ -333,7 +365,8 @@ def panic(u, way=GNOME):
 CLIPS = {"idle": (idle, 2.6, 26), "run": (run, .66, 16), "jump": (jump, .75, 24), "attack": (attack, .62, 26), "attackL": (partial(attack, side="left"), .62, 26),
          "attackH": (partial(attack, side="high"), .62, 26), "blockR": (block, 1.1, 22), "blockL": (partial(block, side="left"), 1.1, 22),
          "blockH": (partial(block, side="high"), 1.1, 22), "cast": (cast, 1., 24),
-         "hurt": (hurt, .4, 12), "die": (die, 1.7, 44), "panic": (panic, .66, 16)}      # movement, seconds, drawings
+         "hurt": (hurt, .4, 12), "die": (die, 1.7, 44), "panic": (panic, .66, 16),
+         "kick": (kick, .5, 20), "dodge": (dodge, .36, 14)}      # movement, seconds, drawings
 
 
 def grounded(move, points, part):

@@ -25,6 +25,13 @@ export const stored = (last, x, y, least = 12) => Math.hypot(x, y) < least ? las
 /** How near an attacker must be, in metres, before you can tell the side: further for the perceptive. */
 export const sight = wisdom => Math.max(.8, 1.4 + .4 * Math.floor((wisdom - 10) / 2));
 
+// Breath: 100 is fresh. Swinging, dodging and kicking cost it, and so does having your blow stopped. A guard always holds, out of breath or not.
+export const FULL = 100, COST = {swing: 10, heavy: 12, stopped: 8, dodge: 28, kick: 16, raise: 4, goblinSwing: 25, goblinBlock: 22, goblinHeavy: 14}, OPEN = 1.2;
+/** Breath comes back after a moment's rest; half as fast behind a guard. Returns [breath, rest still needed]. */
+export const breathe = (air, rest, dt, guarding = false, rate = 26) => rest > 0 ? [air, Math.max(0, rest - dt)] : [Math.min(FULL, air + rate * dt * (guarding ? .5 : 1)), 0];
+/** A guard that has only just gone up (seconds since) does more than stop the blow: it throws the attacker open. */
+export const parried = up => up > .1 && up < .3;
+
 /** One attack roll. With advantage: two d20, the higher counts. 20 is always clean and doubles the dice, 1 never is. Touching always costs at least 1. */
 export function attack(by, target, {advantage = false, force = 1} = {}, roll = die) {
   const d20 = advantage ? [roll(20), roll(20)] : [roll(20)], best = Math.max(...d20), total = best + by.hit;
@@ -36,7 +43,7 @@ export function attack(by, target, {advantage = false, force = 1} = {}, roll = d
 export const force = (held, timing, closing) => (1 + .5 * held) * (.6 + .4 * timing) * speed(closing);
 
 const signed = n => (n < 0 ? '−' : '+') + ' ' + Math.abs(n);
-export const words = (r, by, target) => `${r.d20.length > 1 ? `True Strike: ${r.d20.join(' and ')}, so ` : ''}${r.best} ${signed(by.hit)} = ${r.total} against armour ${target.ac}: ${r.crit ? 'critical hit' : r.clean ? 'clean hit' : 'glancing'}, ${r.damage} damage.`;
+export const words = (r, by, target, why = 'True Strike') => `${r.d20.length > 1 ? `${why}: ${r.d20.join(' and ')}, so ` : ''}${r.best} ${signed(by.hit)} = ${r.total} against armour ${target.ac}: ${r.crit ? 'critical hit' : r.clean ? 'clean hit' : 'glancing'}, ${r.damage} damage.`;
 export const mod = n => { const m = Math.floor((n - 10) / 2); return (m < 0 ? '−' : '+') + Math.abs(m); };
-const SHOUTS = {clean: ['Bonk!', 'Whack!', 'Smack!', 'Thwack!', 'Pow!', 'Biff!', 'Whomp!'], metal: ['Clang!', 'Bong!', 'Clonk!'], crit: ['KA-BONK!', 'KRAKK!', 'WHAMMO!'], glancing: ['Bip!', 'Tap!', 'Plink!'], ouch: ['Ouch!', 'Oof!', 'Yowch!'], blocked: ['Clack!', 'Thunk!', 'Tok!'], miss: ['Whiff!', 'Swish!', 'Whoosh!']};
+const SHOUTS = {clean: ['Bonk!', 'Whack!', 'Smack!', 'Thwack!', 'Pow!', 'Biff!', 'Whomp!'], metal: ['Clang!', 'Bong!', 'Clonk!'], crit: ['KA-BONK!', 'KRAKK!', 'WHAMMO!'], glancing: ['Bip!', 'Tap!', 'Plink!'], parry: ['Nope!', 'Denied!', 'Not today!'], kick: ['Boot!', 'Punt!', 'Thud!'], ouch: ['Ouch!', 'Oof!', 'Yowch!'], blocked: ['Clack!', 'Thunk!', 'Tok!'], miss: ['Whiff!', 'Swish!', 'Whoosh!']};
 export const shout = (kind, roll = die) => SHOUTS[kind][roll(SHOUTS[kind].length) - 1];

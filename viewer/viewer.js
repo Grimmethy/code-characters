@@ -1,5 +1,5 @@
 // Shows a character made by code_characters and lets you drive it. No libraries: it reads the .glb files itself.
-import {attack, shout, words, mod, sweet, power, force, touches, guarded, facing, stored, sight, ROUND, WIND, HIT, OVER} from './rules.mjs';
+import {attack, shout, words, mod, sweet, power, force, touches, guarded, facing, stored, sight, breathe, parried, FULL, COST, OPEN, ROUND, WIND, HIT, OVER} from './rules.mjs';
 const $ = id => document.getElementById(id), base = new URL('.', import.meta.url);
 const gl = $('view').getContext('webgl2', {antialias: true, stencil: true});
 const say = t => { $('note').textContent = t; };
@@ -92,7 +92,7 @@ function bones(m, list, twist = 0) {                                   // list: 
   return out;
 }
 
-const me = {x: 0, z: 0, way: 0, speed: 0, idle: 0, run: 0, act: null, t: 0, fear: 0, turn: 0, hp: 1}, cam = {way: .5, tip: .16, far: 2.9, x: 0, z: 0, over: 0}, play = {on: false, free: false, side: 'R', guard: null}, keys = new Set(), stick = {x: 0, y: 0};
+const me = {x: 0, z: 0, way: 0, speed: 0, idle: 0, run: 0, act: null, t: 0, fear: 0, turn: 0, hp: 1, air: 100, rest: 0}, cam = {way: .5, tip: .16, far: 2.9, x: 0, z: 0, over: 0}, play = {on: false, free: false, side: 'R', guard: null}, keys = new Set(), stick = {x: 0, y: 0};
 const RUN = 27.2 / 40 / .66 * 1.0;                                     // metres a second at which the feet do not slide
 let hero, wood, drawing = false, tall = 1;
 function wish() {
@@ -109,7 +109,7 @@ async function spawn() {
   const who = wild[Math.floor(Math.random() * wild.length)]; coming++; if (!models.has(who.file)) models.set(who.file, load(who.file));
   try {
     const m = await models.get(who.file), a = cam.way + Math.PI + chance(-.9, .9), x = Math.sin(a) * EDGE, z = Math.cos(a) * EDGE;
-    mob.push({m, tall: tallOf(who.recipe), x, z, way: a + Math.PI, speed: 1, idle: chance(0, 2), run: chance(0, .6), act: null, t: 0, fear: 0, sink: 0, name: who.recipe.name, stats: who.stats, hp: who.stats.hp, wait: 0, goal: null, rage: chance(2.5, 6), nerve: chance(.7, 1.3)}); crowd();
+    mob.push({m, tall: tallOf(who.recipe), x, z, way: a + Math.PI, speed: 1, idle: chance(0, 2), run: chance(0, .6), act: null, t: 0, fear: 0, sink: 0, name: who.recipe.name, stats: who.stats, hp: who.stats.hp, wait: 0, goal: null, rage: chance(2.5, 6), nerve: chance(.7, 1.3), air: FULL, rest: 0, open: 0, slow: .5}); crowd();         // slow: goblins swing slowly enough for you to answer
   } catch (e) { models.delete(who.file); say('That goblin got lost: ' + e.message); } finally { coming--; }
 }
 const shoo = () => { for (const g of mob) if (g.hp > 0) { g.leaving = true; g.goal = null; } crowd(); };
@@ -122,11 +122,12 @@ const act = (o, what) => { o.act = what; o.t = 0; };
 const alive = () => mob.filter(g => g.hp > 0 && !g.leaving), far = g => Math.hypot(g.x - me.x, g.z - me.z), bearing = g => Math.atan2(g.x - me.x, g.z - me.z);
 const off = g => { const d = Math.abs(bearing(g) - me.way) % (2 * Math.PI); return d > Math.PI ? 2 * Math.PI - d : d; };
 const nearest = (reach, score = far) => alive().filter(g => far(g) <= reach).sort((a, b) => score(a) - score(b))[0];
-const CLIP = {R: '', L: 'L', H: 'H'}, ready = (o, from) => { act(o, 'attack' + CLIP[from]); Object.assign(o, {from, hold: true, held: 0, power: 0, was: 0, hit: new Set(), step: 0}); };
+const tire = (o, n, rest = .7) => { o.air = Math.max(0, o.air - n); o.rest = rest; }, puffed = what => { say(`Too out of breath to ${what}. Wait a moment.`); return false; };
+const CLIP = {R: '', L: 'L', H: 'H'}, ready = (o, from) => { act(o, 'attack' + CLIP[from]); Object.assign(o, {from, hold: true, held: 0, power: 0, was: 0, hit: new Set(), step: 0, tell: 0}); };
 const loose = (o, d, reach_) => { o.hold = false; o.rush = [o.vx || 0, o.vz || 0]; o.step = Math.max(0, Math.min(reach_, d - .76)); };       // let go, with a step towards somebody d away
 /** Start a swing from 'R'ight, 'L'eft or overhead ('H'): the way the mouse last went. It waits wound up until let go: the longer, the harder. */
 function swing(from = play.side) {
-  if (!hero || (me.act && !isBlock(me))) return false; ready(me, from); me.said = false;
+  if (!hero || (me.act && !isBlock(me))) return false; if (me.air < COST.swing) return puffed('swing'); tire(me, COST.swing); ready(me, from); me.said = false;
   me.aim = nearest(AIM, g => far(g) + off(g)); if (me.aim && off(me.aim) > .9) me.aim = null;
   for (const g of alive()) if (!g.scared && !g.flee && (!g.act || g.act === 'jump') && far(g) < 2.2 && (g === me.aim || off(g) < .9)) notice(g);
   return true;
@@ -134,10 +135,26 @@ function swing(from = play.side) {
 /** Hold your guard up on one side; null lowers it. */
 function guard(from) {
   play.guard = from; if (!from || !hero || me.hp <= 0) return; if (me.hold) { me.hold = false; me.act = null; }                     // a swing you have not let go of can still become a guard
-  if (!me.act || (isBlock(me) && me.act !== 'block' + from)) act(me, 'block' + from);
+  if (!me.act || (isBlock(me) && me.act !== 'block' + from)) { act(me, 'block' + from); tire(me, COST.raise, Math.max(me.rest, .2)); }
+}
+/** A quick hop out of the way: where you are walking to, or straight back. */
+function dodge() {
+  if (!hero || me.hp <= 0 || (me.act && !me.hold && !isBlock(me) && me.act !== 'jump')) return; if (me.air < COST.dodge) return puffed('dodge');
+  begin(); tire(me, COST.dodge); const [x, y, l] = wish(), a = (play.free ? me.way : cam.way + Math.PI) + (l > .15 ? Math.atan2(x, y) - Math.PI : Math.PI); me.hold = false; act(me, 'dodge'); me.slip = [Math.sin(a), Math.cos(a)];
+}
+/** The boot. It hardly hurts, but it opens a guard and stops a wind-up. */
+function kick() {
+  if (!hero || me.hp <= 0 || (me.act && !me.hold && !isBlock(me))) return; if (me.air < COST.kick) return puffed('kick');
+  begin(); tire(me, COST.kick); me.hold = false; act(me, 'kick'); me.kicked = false; me.aim = nearest(1.3, g => far(g) + off(g)); if (me.aim && off(me.aim) > .9) me.aim = null;
+}
+function boot() {
+  me.kicked = true; const g = nearest(1.12, g => far(g) + off(g)); if (!g || off(g) > .7) return banner(shout('miss'), [.55, .62, .70], 'H');
+  const a = bearing(g), opened = isBlock(g); g.hp = Math.max(0, g.hp - 1); pop(g, 1); shove(g, a, .32); g.plan = null; g.hold = false; g.goal = null; g.way = a + Math.PI; g.speed = 0; if (opened) g.open = OPEN;
+  banner(shout('kick'), [.45, .30, .62], 'H'); say(opened ? `You kick ${g.name}'s guard open. Quick, swing: you roll two dice.` : `You kick ${g.name} back.`); if (g.hp) act(g, 'hurt'); else { act(g, 'die'); g.sink = 0; crowd2(); }
 }
 /** A goblin sees the swing coming. Quick ones react sooner, wise ones read the side better. */
 function notice(g) {
+  if (g.open || g.air < COST.goblinBlock) return;                       // off balance, or too tired to lift it
   const m = n => Math.floor((g.stats[n] - 10) / 2); if (Math.random() > .72 + .05 * m('dex')) return;
   const right = facing[me.from], wrong = ['R', 'L', 'H'].filter(v => v !== right); g.plan = {in: Math.max(.02, chance(.03, .24) - .02 * m('dex')), side: Math.random() < .68 + .07 * m('wis') ? right : wrong[Math.floor(Math.random() * 2)]};
 }
@@ -146,7 +163,7 @@ function side(from) {
   if (!me.hold || from === me.from) return; act(me, from === 'R' ? 'attack' : 'attack' + from); me.from = from; me.was = 0;
   for (const g of alive()) if (g.plan) { g.plan = null; notice(g); }
 }
-function release() { if (!me.hold) return; me.power = power(me.held); loose(me, me.aim ? far(me.aim) : .86, .9); }
+function release() { if (!me.hold) return; me.power = power(me.held); tire(me, COST.heavy * me.power); loose(me, me.aim ? far(me.aim) : .86, .9); }
 const put = (m, v) => [0, 1, 2].map(i => m[i] * v[0] + m[4 + i] * v[1] + m[8 + i] * v[2] + m[12 + i]);
 const place = o => { const a = (o.way + (o.turn || 0)) / 2; return pose([0, Math.sin(a), 0, Math.cos(a)], [o.x, -(o.sink || 0), o.z]); };
 function weapon(o, m, list) {                                          // from the hand to the end of what it holds, where it is in the world
@@ -164,7 +181,7 @@ function carry(o, m, dt) {                                             // the st
 function suffer(g, u) {
   const by = g.stats, a = bearing(g) + Math.PI;
   if (isBlock(me) && me.t > .1 && guarded(me.act.slice(5), g.from, reach(bearing(g) - me.way))) {
-    banner(shout('blocked'), [.25, .42, .62], facing[g.from]); say(`You block ${g.name}.`); shove(me, a, .06); act(g, 'hurt'); shove(g, a + Math.PI, .2); return;
+    const quick = parried(me.t); if (quick) g.open = OPEN; else tire(me, COST.stopped); banner(shout(quick ? 'parry' : 'blocked'), quick ? [.10, .55, .50] : [.25, .42, .62], facing[g.from]); say(quick ? `Perfect timing: ${g.name} is wide open. Your next swing rolls two dice.` : `You block ${g.name}.`); shove(me, a, .06); act(g, 'hurt'); shove(g, a + Math.PI, .2); return;
   }
   const closing = (g.rush[0] - (me.vx || 0)) * Math.sin(a) + (g.rush[1] - (me.vz || 0)) * Math.cos(a), r = attack(by, me.stats, {force: force(0, sweet(u), closing)});
   me.hp = Math.max(0, me.hp - r.damage); pop(me, r.damage, tall); shove(me, a, r.clean ? .2 : .06); banner(shout(r.clean ? 'ouch' : 'glancing'), r.clean ? [.70, .10, .10] : [.58, .46, .34], facing[g.from]); say(`${g.name} hits you: ${words(r, by, me.stats)}`);
@@ -181,12 +198,12 @@ function strike() {
 function land(g, u) {
   const by = me.stats, a = bearing(g), first = !me.said; me.said = true;
   if (isBlock(g) && g.t > .1 && g.t < .92 && guarded(g.act.slice(5), me.from, reach(a + Math.PI - g.way))) {
-    shove(g, a, .10 + .15 * me.power); g.t = Math.min(g.t, .5); if (first) banner(shout('blocked'), [.25, .42, .62]);
+    shove(g, a, .10 + .15 * me.power); tire(g, COST.goblinBlock + COST.goblinHeavy * me.power, 1.5); tire(me, COST.stopped); g.t = Math.min(g.t, .5); if (first) banner(shout('blocked'), [.25, .42, .62]);
     say(`${g.name} blocks ${me.from === 'H' ? 'overhead' : `on ${me.from === 'R' ? 'your right' : 'your left'}`}. Try another side.`); act(me, 'hurt'); return;                   // it bounces off, and so do you
   }
-  const sure = !!mark && mark.who === g, closing = (me.rush[0] - (g.vx || 0)) * Math.sin(a) + (me.rush[1] - (g.vz || 0)) * Math.cos(a), f = force(me.power, sweet(u), closing), r = attack(by, g.stats, {advantage: sure, force: f}); if (sure) mark = null;
+  const sure = !!mark && mark.who === g, closing = (me.rush[0] - (g.vx || 0)) * Math.sin(a) + (me.rush[1] - (g.vz || 0)) * Math.cos(a), f = force(me.power, sweet(u), closing), r = attack(by, g.stats, {advantage: sure || g.open > 0, force: f}); if (sure) mark = null; const wide = g.open > 0; g.open = 0;
   if (first) banner(shout(r.crit ? 'crit' : !r.clean ? 'glancing' : g.stats.metal ? 'metal' : 'clean'), r.crit ? [.93, .55, .05] : !r.clean ? [.58, .46, .34] : sure ? [.78, .50, .04] : [.80, .16, .08]);
-  say(`${g.name}: ${words(r, by, g.stats)}${r.clean && Math.abs(f - 1) > .12 ? ` Force ×${f.toFixed(1)}.` : ''}`);
+  say(`${g.name}: ${words(r, by, g.stats, sure ? 'True Strike' : wide ? 'Wide open' : '')}${r.clean && Math.abs(f - 1) > .12 ? ` Force ×${f.toFixed(1)}.` : ''}`);
   g.hp = Math.max(0, g.hp - r.damage); pop(g, r.damage); shove(g, a, (r.clean ? .22 + .25 * me.power : .08) * Math.max(.7, f)); g.way = a + Math.PI; g.speed = 0; g.goal = null; g.plan = null; g.hold = false;
   if (g.hp) { act(g, 'hurt'); if (r.clean) g.flee = 5; } else { act(g, 'die'); g.sink = 0; crowd2(); }
 }
@@ -205,16 +222,19 @@ function fight(dt) {
     const len = hero.clips[me.act].length; carry(me, hero, dt); sweep(me, hero, alive(), land);
     if (isSwing(me) && !me.said && me.t >= OVER * len) { me.said = true; banner(shout('miss'), [.55, .62, .70]); }
   }
-  if (!me.act && play.guard) act(me, 'block' + play.guard);
+  if (me.act === 'dodge' && me.slip) { const len = hero.clips.dodge.length, d = 1.15 * dt / (len * .7) * (me.t < len * .7 ? 1 : 0); me.x += me.slip[0] * d; me.z += me.slip[1] * d; }
+  if (me.act === 'kick' && !me.kicked && me.t > .42 * hero.clips.kick.length) boot();
+  [me.air, me.rest] = breathe(me.air, me.rest, dt, isBlock(me)); for (const g of mob) { [g.air, g.rest] = breathe(g.air, g.rest, dt, isBlock(g), 13); if (g.open) { g.open = Math.max(0, g.open - dt); g.speed = 0; } }
+  if (!me.act && play.guard) guard(play.guard);
   if (isBlock(me)) me.t = play.guard ? Math.min(me.t, .5) : Math.max(me.t, .88);
-  if (me.hp <= 0 && me.act === 'die' && me.t > hero.clips.die.length + 1.8) { me.hp = me.stats.hp; act(me, 'jump'); for (const g of mob) g.rage = chance(4, 8); say('Back on your feet.'); }
+  if (me.hp <= 0 && me.act === 'die' && me.t > hero.clips.die.length + 1.8) { me.hp = me.stats.hp; me.air = FULL; act(me, 'jump'); for (const g of mob) g.rage = chance(4, 8); say('Back on your feet.'); }
   for (const g of alive()) if (isSwing(g)) { carry(g, g.m, dt); sweep(g, g.m, me.hp > 0 ? [me] : [], (_, u) => suffer(g, u)); }
   for (const g of [me, ...mob]) if (g.px || g.pz) { g.x += g.px * dt; g.z += g.pz * dt; const k = Math.exp(-6 * dt); g.px *= k; g.pz *= k; }
   for (const g of mob) {
     if (g.plan && (g.plan.in -= dt) < 0) { if (g.hp > 0 && (!g.act || g.act === 'jump') && !g.scared) { act(g, 'block' + g.plan.side); g.goal = null; } g.plan = null; }
     if (isBlock(g) && isSwing(me) && far(g) < 2.4) g.t = Math.min(g.t, .5);                                             // the guard stays up while the swing hangs there
   }
-  $('life').style.setProperty('--hp', 100 * me.hp / me.stats.hp + '%'); $('life').firstChild.data = `${me.hp}/${me.stats.hp}`; $('life').hidden = !play.on && !mob.length;
+  $('life').style.setProperty('--hp', 100 * me.hp / me.stats.hp + '%'); $('life').firstChild.data = `${me.hp}/${me.stats.hp}`; $('life').style.setProperty('--air', me.air + '%'); $('life').classList.toggle('puffed', me.air < COST.swing); $('life').hidden = !play.on && !mob.length;
   compass($('aim'), play.guard || (me.hold ? me.from : play.side), play.guard ? 'guard' : me.hold ? 'swing' : ''); $('aim').hidden = !play.on || !$('sheet').hidden;
   $('swing').style.setProperty('--p', me.hold ? power(me.held) * 100 + '%' : '0%');
   if (mark && ((mark.left -= dt) < 0 || mark.who.hp <= 0 || mark.who.leaving)) { if (mark.left < 0) say('True Strike has worn off.'); mark = null; }
@@ -238,7 +258,7 @@ function warn(g, view, W, H) {                                         // the si
   const on = g.hp > 0 && isSwing(g) && g.t < HIT * g.m.clips[g.act].length && far(g) < sight(me.stats.wis);
   if (!on) { if (g.warn) { g.warn.remove(); g.warn = null; } return; }
   if (!g.warn) { g.warn = document.createElement('div'); g.warn.className = 'warn'; $('tags').append(g.warn); }
-  compass(g.warn, facing[g.from], g.hold ? '' : 'now'); const y = g.tall * .62, w = view[3] * g.x + view[7] * y + view[11] * g.z + view[15]; let a = (view[0] * g.x + view[4] * y + view[8] * g.z + view[12]) / Math.abs(w), b = (view[1] * g.x + view[5] * y + view[9] * g.z + view[13]) / Math.abs(w);
+  compass(g.warn, facing[g.from], g.hold && !g.tell ? '' : 'now'); const y = g.tall * .62, w = view[3] * g.x + view[7] * y + view[11] * g.z + view[15]; let a = (view[0] * g.x + view[4] * y + view[8] * g.z + view[12]) / Math.abs(w), b = (view[1] * g.x + view[5] * y + view[9] * g.z + view[13]) / Math.abs(w);
   if (w < .2 || Math.abs(a) > .9) { a = a < 0 ? -.9 : .9; b = 0; }                                                       // out of view: at the edge of the screen on that side
   g.warn.style.transform = `translate(${(a * .5 + .5) * W}px,${(.5 - Math.max(-.7, Math.min(.7, b)) * .5) * H}px) translate(-50%,-50%)`;
 }
@@ -249,7 +269,7 @@ function tags(view, W, H) {                                            // names 
     warn(g, view, W, H); const want = g.hp > 0 && (far(g) < 3.2 || (mark && mark.who === g) || g.hp < g.stats.hp);
     if (!want) { if (g.tag) { g.tag.remove(); g.tag = null; } continue; }
     if (!g.tag) { g.tag = document.createElement('button'); g.tag.append('', document.createElement('i')); g.tag.onclick = () => card(g); $('tags').append(g.tag); }
-    const t = `${g.name} ${g.hp}/${g.stats.hp}`; if (g.tag.firstChild.data !== t) { g.tag.firstChild.data = t; g.tag.style.setProperty('--hp', 100 * g.hp / g.stats.hp + '%'); if (shown_ === g) card(g); } g.tag.className = 'tag' + (mark && mark.who === g ? ' marked' : ''); put(g.tag, g.x, g.tall * 1.32, g.z);
+    const t = `${g.name} ${g.hp}/${g.stats.hp}${g.open ? ' wide open!' : g.air < COST.goblinBlock ? ' puffed' : ''}`; if (g.tag.firstChild.data !== t) { g.tag.firstChild.data = t; g.tag.style.setProperty('--hp', 100 * g.hp / g.stats.hp + '%'); if (shown_ === g) card(g); } g.tag.className = 'tag' + (mark && mark.who === g ? ' marked' : ''); put(g.tag, g.x, g.tall * 1.32, g.z);
   }
   for (const e of effects) if (e.pop) { put(e.pop, e.x, e.y + e.t * .45, e.z); e.pop.style.opacity = Math.min(1, (1.35 - e.t) * 2); }
 }
@@ -277,16 +297,18 @@ function sparkle(view, eye, tip) {                                     // the ma
 function raid(g, dt, near, look) {
   if (g.hold) {
     if (me.hp <= 0 || g.held > 5) { g.hold = false; g.act = null; g.rage = chance(2, 5); return [look, 0]; }
-    if (near < 1.12 && g.held > g.wind) { loose(g, near, .4); g.rage = chance(2.5, 6); } return [look, near > .95 ? .85 : 0];
+    if (near < 1.12 && g.held > g.wind && !g.tell) { g.tell = .25; g.look = look; }      // the mark flares, then it swings
+    if (g.tell && (g.tell -= dt) <= 0) { g.tell = 0; loose(g, near, .4); tire(g, COST.goblinSwing, 1.2); g.rage = chance(2.5, 6); } return g.tell || !g.hold ? [g.look, 0] : [look, near > .95 ? .85 : 0];
   }
-  return [look, 0];
+  return [g.look, 0];                                                  // once it swings it cannot turn after you: step aside
 }
 const stands = g => { if (!(g.until > before)) { g.until = before + 4000; g.brave = Math.random() < .65; } return g.brave; };           // some hold their ground when you charge
 function think(g, dt) {
   if (g.hp <= 0) return [null, 0];
   const dx = g.x - me.x, dz = g.z - me.z, near = Math.hypot(dx, dz);
+  if (g.open) return [null, 0];
   if (isSwing(g)) return raid(g, dt, near, Math.atan2(-dx, -dz));
-  if (me.hp > 0 && !g.leaving && !g.scared && !g.flee && near < 4 && (g.rage -= dt) < 0 && !g.act && !g.plan) { ready(g, 'RLH'[Math.floor(Math.random() * 3)]); g.wind = chance(.7, 1.3); g.goal = null; return [Math.atan2(-dx, -dz), 0]; }
+  if (me.hp > 0 && !g.leaving && !g.scared && !g.flee && near < 4 && (g.rage -= dt) < 0 && !g.act && !g.plan && g.air >= COST.goblinSwing) { ready(g, 'RLH'[Math.floor(Math.random() * 3)]); g.wind = chance(.7, 1.3); g.goal = null; return [Math.atan2(-dx, -dz), 0]; }
   if (g.leaving) { const r = Math.hypot(g.x, g.z) || 1; g.goal = [g.x / r * (EDGE + 1), g.z / r * (EDGE + 1)]; g.wait = 0; }
   else if (!g.scared && !g.act && (g.flee || (near < .95 * g.nerve && me.speed > .5 && me.hp > 0 && !stands(g)))) { const a = Math.atan2(dx, dz) + chance(-.7, .7), r = g.flee ? chance(4, 6) : chance(2.5, 4); g.goal = [me.x + Math.sin(a) * r, me.z + Math.cos(a) * r]; g.scared = true; g.flee = 0; g.wait = 0; }
   else if (!g.goal && (g.wait -= dt) < 0) { const a = chance(0, 6.28), r = chance(1.1, 2.6); g.goal = [me.x + Math.sin(a) * r, me.z + Math.cos(a) * r]; }
@@ -307,16 +329,16 @@ function move(o, m, size, goal, pace, dt, to = null, quick = 9) {      // goal: 
   o.speed = ease(o.speed, pace, 8, dt); const go = o.speed * RUN * size * 1.45; o.x += Math.sin(go_) * go * dt; o.z += Math.cos(go_) * go * dt;
   o.idle = (o.idle + dt) % m.clips.idle.length; const len = m.clips.run.length; o.run = (o.run + back * dt * Math.max(.6, o.speed) * 1.45 + len) % len;
   if (dt) { o.vx = ease(o.vx || 0, (o.x - ox) / dt, 7, dt); o.vz = ease(o.vz || 0, (o.z - oz) / dt, 7, dt); }
-  if (o.act) { o.t += dt; if (o.hold) o.t = Math.min(o.t, WIND * m.clips[o.act].length); if (o.t >= m.clips[o.act].length && o.act !== 'die') o.act = null; }
+  if (o.act) { o.t += o.slow && isSwing(o) ? dt * o.slow : dt; if (o.hold) o.t = Math.min(o.t, WIND * m.clips[o.act].length); if (o.t >= m.clips[o.act].length && o.act !== 'die') o.act = null; }
 }
 let before = 0;
 function step(now) {
   requestAnimationFrame(step); const dt = Math.min(.05, (now - before) / 1000 || 0); before = now; if (!hero) return; advance(dt); draw();
 }
 function advance(dt) {                                                 // the whole world, dt seconds on
-  const [x, y, l] = wish(), held = me.hp <= 0 || me.act === 'cast' ? 0 : me.hold ? .7 : isSwing(me) ? .3 : isBlock(me) ? .5 : 1, pace = l < .15 ? 0 : Math.max(.55, l) * held * (y > .3 ? .75 : 1);
+  const [x, y, l] = wish(), held = me.hp <= 0 || ['cast', 'kick', 'dodge'].includes(me.act) ? 0 : me.hold ? .7 : isSwing(me) ? .3 : isBlock(me) ? .5 : 1, pace = l < .15 ? 0 : Math.max(.55, l) * held * (y > .3 ? .75 : 1);
   if (l > .15 && me.hp > 0) begin(); if (play.back) { const d = reach(me.way + Math.PI - cam.way); cam.way += d * (1 - Math.exp(-12 * dt)); if (Math.abs(d) < .03) play.back = false; }
-  let face = play.free || play.back ? me.way : cam.way + Math.PI, go = face; if (isSwing(me) && me.aim && me.aim.hp > 0 && !play.free) face += Math.max(-.6, Math.min(.6, reach(bearing(me.aim) - face)));       // she leans into the one you mean
+  let face = play.free || play.back ? me.way : cam.way + Math.PI, go = face; if ((isSwing(me) || me.act === 'kick') && me.aim && me.aim.hp > 0 && !play.free) face += Math.max(-.6, Math.min(.6, reach(bearing(me.aim) - face)));       // she leans into the one you mean
                                                     // you look where the camera looks, unless Alt is down
   move(me, hero, tall, play.on && me.hp > 0 ? face : null, pace, dt, pace ? Math.atan2(x, y) + go - Math.PI : null, 20);
   const r = Math.hypot(me.x, me.z); if (r > 5) { me.x *= 5 / r; me.z *= 5 / r; }                                   // stay in the clearing
@@ -348,8 +370,8 @@ const FILES = [['Recipe', null, 'Every setting of this character. Change one and
 function pick(list, i) { [...list.children].forEach((b, j) => b.setAttribute('aria-selected', i === j)); }
 async function choose(i) {
   shown = i; pick($('cast'), i); say('Loading…');
-  try { const m = await load(cast[i].file); if (shown !== i) return forget(m); forget(hero); hero = m; me.act = null; me.hold = false; me.stats = cast[i].stats; me.hp = me.stats.hp; play.guard = null; me.tall = tall = tallOf(cast[i].recipe); const words = JSON.stringify(cast[i].recipe).length;
-    say(`${cast[i].recipe.name}: ${words} characters of recipe, ${(m.bytes / 1e6).toFixed(1)} MB. ${matchMedia('(pointer:coarse)').matches ? 'Stick to walk, drag to look. Flick Swing or Block to choose a side.' : 'Click to play. The mouse looks around and picks the side, left button swings, right button blocks. G calls a goblin.'}`); if (!$('sheet').hidden) file(open);
+  try { const m = await load(cast[i].file); if (shown !== i) return forget(m); forget(hero); hero = m; me.act = null; me.hold = false; me.stats = cast[i].stats; me.hp = me.stats.hp; me.air = FULL; play.guard = null; me.tall = tall = tallOf(cast[i].recipe); const words = JSON.stringify(cast[i].recipe).length;
+    say(`${cast[i].recipe.name}: ${words} characters of recipe, ${(m.bytes / 1e6).toFixed(1)} MB. ${matchMedia('(pointer:coarse)').matches ? 'Stick to walk, drag to look. Flick Swing or Block to choose a side.' : 'Click to play. The mouse looks around and picks the side, left button swings, right button blocks, F kicks, Shift dodges. G calls a goblin.'}`); if (!$('sheet').hidden) file(open);
   } catch (e) { say('Could not load this character: ' + e.message); }
 }
 let open = 0;
@@ -379,8 +401,8 @@ function pad(b, start, change, end) {                                  // a tap 
   b.onclick = e => { if (!e.detail) { begin(); start(play.side); setTimeout(end, 500); } };                              // pressed from the keyboard
 }
 pad($('swing'), swing, side, release); pad($('block'), guard, guard, () => guard(null));
-$('strike').onclick = strike; $('away').onclick = shoo;
-addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (e.target.id === 'text' || e.ctrlKey || e.metaKey) return; if (k === 'alt') { free(true); e.preventDefault(); } if (k === 'escape') { $('sheet').hidden ? stop() : sheet(false); } if (!e.repeat && k === 'g') spawn(); if (!e.repeat && k === 'e') strike(); if (k === ' ' && e.target.tagName !== 'BUTTON') { jump(); e.preventDefault(); } if (/^(arrow|[wasd]$)/.test(k)) { keys.add(k); e.preventDefault(); } });
+$('strike').onclick = strike; $('kick').onclick = kick; $('dodge').onclick = dodge; $('away').onclick = shoo;
+addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (e.target.id === 'text' || e.ctrlKey || e.metaKey) return; if (k === 'alt') { free(true); e.preventDefault(); } if (k === 'escape') { $('sheet').hidden ? stop() : sheet(false); } if (!e.repeat && k === 'g') spawn(); if (!e.repeat && k === 'e') strike(); if (!e.repeat && k === 'f') kick(); if (!e.repeat && k === 'shift') dodge(); if (k === ' ' && e.target.tagName !== 'BUTTON') { jump(); e.preventDefault(); } if (/^(arrow|[wasd]$)/.test(k)) { keys.add(k); e.preventDefault(); } });
 addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys.delete(k); if (k === 'alt') { free(false); e.preventDefault(); } }); addEventListener('blur', () => { keys.clear(); free(false); guard(null); release(); });
 { const s = $('stick'), knob = s.firstElementChild, move = e => { const r = s.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const l = Math.max(1, Math.hypot(x, y)); stick.x = x / l; stick.y = y / l; knob.style.transform = `translate(${stick.x * 34}px,${stick.y * 34}px)`; }, end = () => { stick.x = stick.y = 0; knob.style.transform = ''; };
   s.onpointerdown = e => { s.setPointerCapture(e.pointerId); move(e); }; s.onpointermove = e => { if (s.hasPointerCapture(e.pointerId)) move(e); }; s.onpointerup = s.onpointercancel = end; }
@@ -406,5 +428,5 @@ async function start() {
   const all = await r.json(); cast = all.filter(c => !c.wild); wild = all.filter(c => c.recipe.kind === 'goblin'); cast.forEach((c, i) => tab($('cast'), c.recipe.name, () => choose(i))); FILES.forEach((f, i) => tab($('files'), f[0], () => file(i)));
   const want = new URLSearchParams(location.search).get('character'), first = Math.max(0, cast.findIndex(c => c.file === (want || 'hooble'))); requestAnimationFrame(step); await choose(first); wood = await load('forest').catch(() => null);
 }
-window.viewer = {draw, hero: () => hero, advance, weapon, reach, swing, guard, turn, free, play, begin, stop, release, strike, card, effects, mark: () => mark, me, mob, spawn, shoo, cam, keys, stick, jump, choose, state: () => ({triangles: hero && hero.triangles, forest: !!wood})};
+window.viewer = {kick, dodge, draw, hero: () => hero, advance, weapon, reach, swing, guard, turn, free, play, begin, stop, release, strike, card, effects, mark: () => mark, me, mob, spawn, shoo, cam, keys, stick, jump, choose, state: () => ({triangles: hero && hero.triangles, forest: !!wood})};
 start().catch(e => say('Something went wrong: ' + e.message));

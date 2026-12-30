@@ -33,3 +33,6 @@ body:not(.touch) :is(#swing,#block,#stick){display:none}
 #text{flex:1;margin:0;padding:4px 14px 20px;overflow:auto;font:13px/1.5 ui-monospace,monospace;tab-size:2}
 @media(min-width:800px){#sheet{left:auto;top:0;height:auto;width:46%;border-top:0;border-left:1px solid var(--line)}}
 #note{max-width:calc(100vw - 290px)}
+#life{--air:100%}#life i{position:absolute;left:4px;right:4px;top:-12px;height:7px;border-radius:4px;background:linear-gradient(90deg,#f2d24a var(--air),#0006 var(--air));box-shadow:0 0 0 1px #fffdf7}#life.puffed i{background:#8a7a55}
+body.touch #buttons{grid-template-columns:repeat(3,86px)}body:not(.touch) :is(#kick,#dodge){display:none}body.touch #kick{min-height:76px;border-radius:38px}
+body.touch #buttons #strike{font-size:13px}
