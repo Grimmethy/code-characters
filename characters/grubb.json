@@ -1,0 +1,26 @@
+{
+ "kind": "goblin",
+ "name": "Grubb",
+ "seed": 5,
+ "skin": "#9aa04a",
+ "head": "pear",
+ "nose": "potato",
+ "nose_size": 1.25,
+ "ears": [
+  "bat",
+  "floppy"
+ ],
+ "eyes": "mismatched",
+ "mouth": "underbite",
+ "hat": "pot",
+ "hair": "wisps",
+ "body": "potbelly",
+ "outfit": "sack",
+ "cloth": "#7a4a34",
+ "feet": [
+  "wraps",
+  "bare"
+ ],
+ "pack": "loot",
+ "holds": "fork"
+}

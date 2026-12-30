@@ -1,0 +1,27 @@
+{
+ "kind": "goblin",
+ "name": "Twitch",
+ "seed": 31,
+ "skin": "#a08a4e",
+ "head": "wedge",
+ "nose": "broken",
+ "nose_size": 1.2,
+ "ears": [
+  "stump",
+  "blade"
+ ],
+ "ear_size": 1.25,
+ "eyes": "goggle",
+ "mouth": "yell",
+ "hat": "helm",
+ "hair": "bald",
+ "body": "scrawny",
+ "outfit": "scrap",
+ "cloth": "#8a6f45",
+ "feet": [
+  "wraps",
+  "boot"
+ ],
+ "pack": "loot",
+ "holds": "sword"
+}

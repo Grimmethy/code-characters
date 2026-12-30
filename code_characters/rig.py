@@ -4,6 +4,8 @@ Axes while building: x to the character's left, y to the back, z up. The charact
 A bone turns everything that is tied to it. `weights` says how strongly each point is tied to which bone.
 """
 import math
+from collections import namedtuple
+from functools import partial
 
 import numpy as np
 
@@ -32,6 +34,12 @@ STAFF = norm(np.array([-3.6, -1.0, 16.0]))          # how the standing character
 FIST = norm(np.array([.4, -.3, 1.0]))
 
 
+# How somebody carries themselves, on top of every movement: chest forward, knees bent, head to one side, shoulders to one
+# side, and how much of a wobble there is in it.
+Way = namedtuple("Way", "lean crouch tilt slump wobble", defaults=(0., 0., 0., 0., 1.))
+GNOME, GOBLIN = Way(), Way(lean=15., crouch=2.4, tilt=9., slump=6., wobble=1.8)
+
+
 def ease(a, b, v):
     t = np.clip((v - a) / (b - a), 0, 1)
     return t * t * (3 - 2 * t)
@@ -53,6 +61,7 @@ def weights(points, part):
     tie(part == "body", "hips", "chest", ease(15, 21, z))
     tie(part == "head", "chest", "head", ease(23.8, 25.6, z))
     tie(part == "hair", "head", "hair", np.clip((32.6 - z) / 10, 0, 1) ** 1.3 * (.3 + .7 * ease(-5, -1, y)))
+    tie(part == "ear", "head", "hair", .75 * ease(5, 13, np.abs(x)))
     tie(part == "hat", "head", "hat", np.clip((z - 35.5) / 6, 0, 1) ** 1.2)
     for s in "RL":
         to = lambda n: np.linalg.norm(points - REST[n + s], axis=1)
@@ -124,14 +133,14 @@ def sole(pitch):
     return -(math.sin(r) * y + math.cos(r) * z).min()
 
 
-def run(u):
+def run(u, way=GNOME):
     w = 2 * math.pi
     beat = lambda lag: math.cos(2 * w * (u - .18 - lag))      # lowest with a foot under the body, highest in the air
     sway = math.cos(w * (u - .04))
-    R, M = {}, {"hips": np.array([0, 0, -1.15 - .95 * beat(0)]), "pack": np.array([0, .1, .3 - .45 * beat(.07)])}
-    R["hips"] = turn(3 + beat(.02), 0, -3 * sway)
-    R["chest"] = turn(10 + 2 * beat(.02), 0, 9 * sway)
-    R["head"] = turn(3 + 2 * beat(.06), 0, -2 * sway)
+    R, M = {}, {"hips": np.array([0, 0, -1.15 - .95 * beat(0) - .6 * way.crouch]), "pack": np.array([0, .1, .3 - .45 * beat(.07)])}
+    R["hips"] = turn(3 + beat(.02), 4 * (way.wobble - 1) * sway, -3 * sway * way.wobble)
+    R["chest"] = turn(10 + 2 * beat(.02) + .8 * way.lean, way.slump - 5 * (way.wobble - 1) * sway, 9 * sway)
+    R["head"] = turn(3 + 2 * beat(.06), way.tilt * sway, -2 * sway)
     R["hair"] = R["head"] @ turn(17 + 8 * beat(.10), 4 * math.sin(w * (u - .1)), 0)
     R["hat"] = R["head"] @ turn(-12 - 7 * beat(.10), 0, 0)
     R["pack"] = R["chest"] @ turn(-2 - 2 * beat(.09), 0, 0)
@@ -145,13 +154,13 @@ def run(u):
     return R, M
 
 
-def idle(u):
+def idle(u, way=GNOME):
     w = 2 * math.pi * u
     b = .5 - .5 * math.cos(w)
-    R, M = {}, {"hips": np.array([0, 0, -.12 - .3 * b])}
+    R, M = {}, {"hips": np.array([0, 0, -.12 - .3 * b - way.crouch])}
     R["hips"] = np.eye(3)
-    R["chest"] = turn(1.6 * b, 0, 1.2 * math.sin(w))
-    R["head"] = turn(-1.0 * b, 1.6 * math.sin(w), 3.5 * math.sin(w))
+    R["chest"] = turn(1.6 * b + way.lean, way.slump, 1.2 * math.sin(w))
+    R["head"] = turn(-1.0 * b, 1.6 * way.wobble * math.sin(w) - way.tilt, 3.5 * way.wobble * math.sin(w))
     R["hair"] = R["head"] @ turn(1.8 * math.sin(w - .7), 2.2 * math.sin(w - .9), 0)
     R["hat"] = R["head"] @ turn(-2.0 * math.sin(w - .7), -2.4 * math.sin(w - 1), 0)
     R["pack"] = R["chest"]
@@ -163,17 +172,17 @@ def idle(u):
     return R, M
 
 
-def jump(u):
+def jump(u, way=GNOME):
     """Crouch, fly, land. The height is part of the movement."""
     air = np.clip((u - .2) / .55, 0, 1)
     h = 13 * 4 * air * (1 - air)
     squat = 3.6 * (ease(0, .13, u) - ease(.13, .22, u) + ease(.74, .82, u) - ease(.82, 1, u))
     tuck = ease(.24, .42, u) - ease(.55, .74, u)
     up = ease(.1, .3, u) - ease(.6, .9, u)
-    R, M = {}, {"hips": np.array([0, 0, h - squat - .12])}
+    R, M = {}, {"hips": np.array([0, 0, h - squat - .12 - way.crouch * (1 - tuck)])}
     R["hips"] = turn(2.2 * squat)
-    R["chest"] = turn(5.5 * squat + 4 * tuck)
-    R["head"] = turn(1.5 * squat - 6 * up)
+    R["chest"] = turn(5.5 * squat + 4 * tuck + way.lean, way.slump)
+    R["head"] = turn(1.5 * squat - 6 * up, -way.tilt)
     fall = ease(.45, .7, u) - ease(.76, .95, u)
     R["hair"] = R["head"] @ turn(12 * up + 26 * fall)
     R["hat"] = R["head"] @ turn(-14 * up + 10 * fall)
@@ -186,7 +195,146 @@ def jump(u):
     return R, M
 
 
-CLIPS = {"idle": (idle, 2.6, 26), "run": (run, .66, 16), "jump": (jump, .75, 24)}     # movement, seconds, drawings
+def through(u, rows):
+    """Values that pass softly through a table of (moment, value, value ...)."""
+    k = np.array(rows, float)
+    i = int(np.clip(np.searchsorted(k[:, 0], u, "right") - 1, 0, len(k) - 2))
+    return k[i, 1:] + (k[i + 1, 1:] - k[i, 1:]) * ease(k[i, 0], k[i + 1, 0], u)
+
+
+def follow(R, hair=0., hat=0., lantern=0.):
+    R["hair"], R["hat"] = R["head"] @ turn(hair), R["head"] @ turn(hat)
+    R["pack"], R["lantern"] = R["chest"], turn(lantern)
+
+
+HIT = .46                                            # the moment in the swing at which it lands
+
+
+def attack(u, way=GNOME):
+    """Wind up over the right shoulder, sweep across the front, recover."""
+    #                   twist  lean  step
+    twist, lean, step = through(u, [(0, 0, 0, 0), (.26, -34, -5, .3), (HIT, 22, 13, 1), (.6, 40, 11, 1), (1, 0, 0, 0)])
+    hand = through(u, [(0, *REST["handR"]), (.26, -7.6, 3.4, 29.5), (.38, -8.8, -5.5, 28), (HIT, -3.6, -9.6, 23.5), (.6, 3.2, -7.8, 18.5), (1, *REST["handR"])])
+    hold = through(u, [(0, *STAFF), (.26, -.35, .95, .45), (.38, -.7, -.35, .75), (HIT, 0, -1, .12), (.6, .95, -.5, -.3), (.8, .3, -.8, .5), (1, *STAFF)])
+    R, M = {}, {"hips": np.array([0, -1.4 * step, -.3 - 1.5 * step - way.crouch])}
+    R["hips"] = turn(2 * step, 0, twist * .3)
+    R["chest"] = turn(lean + way.lean, way.slump, twist)
+    R["head"] = turn(3 * step, -way.tilt * .5, twist * .25)
+    follow(R, 9 * step, -8 * step, .5 * twist)
+    leg(R, M["hips"], "R", (.2 + 2.6 * step, ANKLE + .5 * step), -14 * step)
+    leg(R, M["hips"], "L", (.2 - 3.4 * step, ANKLE), 0)
+    arm(R, "R", hand, hold, (-.8, .7, -.3))
+    arm(R, "L", REST["handL"] + np.array([3.4, 1.5, 1.0]) * step, FIST, (.8, .8, -.4))
+    return R, M
+
+
+def cast(u, way=GNOME):
+    """The weapon goes up, the other hand points out the one who is next."""
+    up = ease(0, .3, u) - ease(.8, 1, u)
+    point = ease(.2, .5, u) - ease(.8, 1, u)
+    shake = math.sin(u * 40) * .25 * up
+    R, M = {}, {"hips": np.array([0, 0, -.12 + .1 * up - way.crouch * (1 - .5 * up)])}
+    R["hips"] = np.eye(3)
+    R["chest"] = turn(-6 * up + way.lean * (1 - .5 * up), way.slump, -12 * point)
+    R["head"] = turn(-4 * up, 0, 0)
+    follow(R, 5 * up, -4 * up, 6 * up)
+    for s in "RL":
+        leg(R, M["hips"], s, (.2, ANKLE), 0)
+    arm(R, "R", REST["handR"] + np.array([1.6 + shake, .6, 10.5]) * [1, up, up], STAFF * (1 - up) + np.array([.05, -.1, 1]) * up, (-1, .3, -.3))
+    arm(R, "L", REST["handL"] + np.array([1.4, -6.0, 3.6]) * point, FIST * (1 - point) + np.array([.1, -.4, 1]) * point, (1, .4, -.6))
+    return R, M
+
+
+def hurt(u, way=GNOME):
+    back = ease(0, .25, u) - ease(.35, 1, u)
+    R, M = {}, {"hips": np.array([0, 1.2 * back, -.12 - way.crouch - 1.0 * back])}
+    R["hips"] = turn(-5 * back)
+    R["chest"] = turn(way.lean - 26 * back, way.slump, 10 * back)
+    R["head"] = turn(-20 * back, 14 * back - way.tilt, 0)
+    follow(R, -14 * back, 12 * back, -20 * back)
+    leg(R, M["hips"], "R", (.2 + 2.5 * back, ANKLE), 0)
+    leg(R, M["hips"], "L", (.2 - 1.6 * back, ANKLE + 1.6 * back), 20 * back)
+    arm(R, "R", REST["handR"] + np.array([-1.5, -1, 5]) * back, STAFF, (-1, .5, -.8))
+    arm(R, "L", REST["handL"] + np.array([5, -2, 5]) * back, FIST, (1, .5, -.8))
+    return R, M
+
+
+def die(u, way=GNOME):
+    """Knocked back, sways, goes over backwards, legs in the air, one last twitch. `grounded` puts it on the floor."""
+    tip, sway, legs, arms = through(u, [(0, 0, 0, 0, 0), (.1, -16, 8, 0, .8), (.24, 9, -14, 0, .3), (.36, -8, 12, 0, .7), (.54, -90, 0, 38, 1), (.62, -80, 0, 74, 1),
+                                        (.7, -90, 0, 66, .9), (.82, -90, 0, 10, .6), (.88, -90, 0, 20, .7), (.94, -90, 0, 6, .6), (1, -90, 0, 6, .6)])
+    down = ease(.36, .54, u)
+    R, M = {}, {"hips": np.zeros(3)}
+    H = R["hips"] = turn(tip, sway, 0)
+    R["chest"] = H @ turn(way.lean * (1 - down) - 5 * down, way.slump * (1 - down) + sway * .5, 0)
+    R["head"] = R["chest"] @ turn(-way.lean * (1 - down) - 10 * down, -way.tilt - sway, 12 * down)
+    follow(R, 10 * down, 0, tip * .8)
+    for s, f in (("R", 1.), ("L", .72)):
+        bend = 20 * (1 - down) * abs(math.sin(u * 14))
+        R["thigh" + s] = H @ turn(-legs * f - bend)
+        R["shin" + s] = H @ turn(-legs * f + bend + 24 * down * f)
+        R["foot" + s] = H @ turn(-legs * f + 18 * down)
+    arm(R, "R", REST["handR"] + np.array([-2.6, 2.5, 6]) * arms, STAFF * (1 - .8 * down) + np.array([-1, .1, .2]) * down, (-1, .3, -.3))
+    arm(R, "L", REST["handL"] + np.array([8.5, 2.5, 6]) * arms, FIST, (1, .3, -.3))
+    return R, M
+
+
+def panic(u, way=GNOME):
+    """The run, upright and flailing: both arms wave in the air, the head goes everywhere."""
+    R, M = run(u, way)
+    w = 2 * math.pi
+    a, b = math.sin(w * 2 * u), math.sin(w * 2 * u + 2.2)
+    M["hips"] = M["hips"] + [0, 0, .35 * way.crouch]
+    R["chest"] = turn(-3 + 4 * math.cos(w * 2 * u), 9 * math.sin(w * u), 8 * math.cos(w * u))
+    R["head"] = turn(-14 + 6 * b, 15 * math.sin(w * u + 1), 16 * math.sin(w * u))
+    follow(R, 24 + 10 * a, -14 - 8 * b, 30 * a)
+    arm(R, "R", (-8.6 + 4.6 * a, -1.5 - 2.2 * b, 33), (.9 * a, -.35 * b, 1), (-1, .1, .1))
+    arm(R, "L", (8.6 + 4.6 * b, -1.5 + 2.2 * a, 33), (.7 * b, -.3, 1), (1, .1, .1))
+    for s in "RL":                                   # short arms behind big ears: they stretch, as in a cartoon
+        M["arm" + s] = R["chest"] @ np.array([0, -.4, 1.6])
+        M["fore" + s] = R["arm" + s] @ norm(REST["fore" + s] - REST["arm" + s]) * 6.5
+    R["handL"] = R["foreL"]                          # the empty hand goes where its arm goes
+    return R, M
+
+
+CLIPS = {"idle": (idle, 2.6, 26), "run": (run, .66, 16), "jump": (jump, .75, 24), "attack": (attack, .62, 26), "cast": (cast, 1., 24),
+         "hurt": (hurt, .4, 12), "die": (die, 1.7, 44), "panic": (panic, .66, 16)}      # movement, seconds, drawings
+
+
+def grounded(move, points, part):
+    """The same movement, but the figure always rests on the floor with whatever is lowest."""
+    keep = ~np.isin(part, ["handR", "handL", "ear", "lantern", "hat"])
+    P = points[keep][::5]
+    tie, floor = weights(P, part[keep][::5]), points[np.isin(part, ["footR", "footL"])][:, 2].min()
+
+    def on_floor(u):
+        R, M = move(u)
+        low = posed(P, tie, bones_at(R, M))[:, 2].min()
+        return R, dict(M, hips=M["hips"] + [0, 0, floor - low])
+    return on_floor
+
+
+def on_wrists(move, points, part):
+    """The same movement, but each hand turns about this figure's own wrist, so it never comes off the sleeve."""
+    wrist = {}
+    for s in "RL":
+        sleeve, hand = points[part == "sleeve" + s], points[part == "hand" + s][::5]
+        if len(sleeve) and len(hand):
+            far = np.array([np.linalg.norm(hand - p, axis=1).min() for p in sleeve])
+            wrist[s] = sleeve[far < far.min() + .5].mean(0) - REST["hand" + s]
+
+    def with_wrists(u):
+        R, M = move(u)
+        return R, dict(M, **{"hand" + s: (R["fore" + s] - R["hand" + s]) @ w for s, w in wrist.items()})
+    return with_wrists
+
+
+def clips(way, points=None, part=None):
+    all_ = {n: (partial(move, way=way), seconds, count) for n, (move, seconds, count) in CLIPS.items()}
+    if points is not None:
+        all_ = {n: (on_wrists(move, points, part), *rest) for n, (move, *rest) in all_.items()}
+        all_["die"] = (grounded(all_["die"][0], points, part), *all_["die"][1:])
+    return all_
 
 
 def bones_at(R, M):

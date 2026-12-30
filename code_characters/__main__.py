@@ -3,25 +3,47 @@ import argparse
 import json
 import os
 import shutil
+from concurrent.futures import ProcessPoolExecutor
 
 from . import build, glb, names, recipe
 from .scenery import forest
+from .stats import stats
 
 p = argparse.ArgumentParser(description="Build characters into .glb files")
 p.add_argument("names", nargs="*", help="recipes to build (default: all of them)")
+p.add_argument("--goblins", type=int, default=12, metavar="N", help="how many random goblins to build for the forest")
 p.add_argument("--detail", type=float, default=.35, help="1 = close-up, 0.35 = game")
+p.add_argument("--jobs", type=int, default=1, help="how many to build at the same time")
 p.add_argument("--out", default="viewer/models")
-a = p.parse_args()
-os.makedirs(a.out, exist_ok=True)
-for n in a.names or names():
-    r = build(n, os.path.join(a.out, os.path.basename(n).replace(".json", "") + ".glb"), a.detail)
-    print(f"{n}: {r['triangles']:,} triangles, {r['bytes'] / 1000:,.0f} kB")
-if not a.names:
-    r = glb.write(forest(), os.path.join(a.out, "forest.glb"), None)
-    print(f"forest: {r['triangles']:,} triangles, {r['bytes'] / 1000:,.0f} kB")
-    with open(os.path.join(a.out, "index.json"), "w") as f:
-        json.dump([dict(file=n, recipe=recipe(n)) for n in names()], f)
-    code = os.path.join(os.path.dirname(os.path.abspath(a.out)), "code")                     # the viewer shows the code beside the model
-    os.makedirs(code, exist_ok=True)
-    for f in ("shapes.py", "character.py", "rig.py"):
-        shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), f), code)
+
+
+def one(job):
+    name, r, path, detail = job
+    return name, build(r, path, detail)
+
+
+def told(name, r):
+    print(f"{name}: {r['triangles']:,} triangles, {r['bytes'] / 1000:,.0f} kB", flush=True)
+
+
+def main(a):
+    os.makedirs(a.out, exist_ok=True)
+    todo = {os.path.basename(n).replace(".json", ""): recipe(n) for n in a.names or names()}
+    wild = {} if a.names else {f"goblin-{i}": dict(kind="goblin", name=f"Goblin {i}", seed=i) for i in range(1, a.goblins + 1)}
+    todo.update(wild)
+    jobs = [(n, r, os.path.join(a.out, n + ".glb"), a.detail * (.75 if n in wild else 1)) for n, r in todo.items()]
+    with ProcessPoolExecutor(a.jobs) as pool:
+        for done in pool.map(one, jobs):
+            told(*done)
+    if not a.names:
+        told("forest", glb.write(forest(), os.path.join(a.out, "forest.glb"), None))
+        with open(os.path.join(a.out, "index.json"), "w") as f:
+            json.dump([dict(file=n, recipe=r, stats=stats(r), **(dict(wild=True) if n in wild else {})) for n, r in todo.items()], f)
+        code = os.path.join(os.path.dirname(os.path.abspath(a.out)), "code")                     # the viewer shows the code beside the model
+        os.makedirs(code, exist_ok=True)
+        for f in ("shapes.py", "character.py", "goblin.py", "rig.py"):
+            shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), f), code)
+
+
+if __name__ == "__main__":
+    main(p.parse_args())

@@ -1,0 +1,28 @@
+{
+ "kind": "goblin",
+ "name": "Pockle",
+ "seed": 22,
+ "tall": 0.76,
+ "skin": "#7f9a3f",
+ "head": "flat",
+ "nose": "snub",
+ "nose_size": 1.2,
+ "ears": [
+  "floppy",
+  "bat"
+ ],
+ "ear_size": 1.25,
+ "eyes": "sleepy",
+ "mouth": "grump",
+ "hat": "toadstool",
+ "hair": "wisps",
+ "body": "potbelly",
+ "outfit": "overalls",
+ "cloth": "#4f5f58",
+ "feet": [
+  "bare",
+  "bare"
+ ],
+ "pack": "basket",
+ "holds": "fish"
+}

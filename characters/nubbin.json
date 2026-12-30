@@ -1,0 +1,28 @@
+{
+ "kind": "goblin",
+ "name": "Nubbin",
+ "seed": 8,
+ "tall": 0.7,
+ "skin": "#54806a",
+ "head": "round",
+ "nose": "spike",
+ "nose_size": 1.15,
+ "ears": [
+  "blade",
+  "blade"
+ ],
+ "ear_size": 1.3,
+ "eyes": "startled",
+ "mouth": "snaggle",
+ "hat": "stolen",
+ "hair": "bald",
+ "body": "scrawny",
+ "outfit": "overalls",
+ "cloth": "#8a4438",
+ "feet": [
+  "boot",
+  "bare"
+ ],
+ "pack": "nothing",
+ "holds": "spear"
+}

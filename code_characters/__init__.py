@@ -2,7 +2,12 @@
 import json
 import os
 
+from . import goblin as goblins
+from . import rig
 from .character import BASE, character
+
+# kind: (standard values, what builds it, how it carries itself)
+KINDS = {"gnome": (dict(BASE, kind="gnome"), character, rig.GNOME), "goblin": (goblins.BASE, goblins.goblin, rig.GOBLIN)}
 
 HERE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "characters")
 
@@ -12,7 +17,9 @@ def recipe(name):
     path = name if name.endswith(".json") else os.path.join(HERE, name + ".json")
     with open(path) as f:
         r = json.load(f)
-    unknown = set(r) - set(BASE)
+    if r.get("kind", "gnome") not in KINDS:
+        raise ValueError(f"unknown kind: {r['kind']} (there is {', '.join(KINDS)})")
+    unknown = set(r) - set(KINDS[r.get("kind", "gnome")][0])
     if unknown:
         raise ValueError("unknown settings: " + ", ".join(sorted(unknown)))
     return r
@@ -24,8 +31,9 @@ def names():
 
 def build(name, path, detail=.35):
     from . import glb
-    r = recipe(name)
-    tall = r.pop("tall", 1.)                       # the bones fit the standard height, so size is set at the end
-    mesh = character(r, detail)
+    r = recipe(name) if isinstance(name, str) else dict(name)
+    base, make, way = KINDS[r.get("kind", "gnome")]
+    tall = r.pop("tall", base["tall"])             # the bones fit the standard height, so size is set at the end
+    mesh = make(dict(r, tall=1.), detail)
     mesh["name"] = r.get("name", "character")
-    return glb.write(mesh, path, size=glb.SIZE * tall)
+    return glb.write(mesh, path, rig.clips(way, mesh["T"].reshape(-1, 3), mesh["B"].repeat(3)), glb.SIZE * tall)

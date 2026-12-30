@@ -1,0 +1,28 @@
+{
+ "kind": "goblin",
+ "name": "Mogwort",
+ "seed": 14,
+ "tall": 0.92,
+ "skin": "#6f8f6a",
+ "head": "long",
+ "nose": "crooked",
+ "nose_size": 1.2,
+ "ears": [
+  "bitten",
+  "blade"
+ ],
+ "eyes": "patched",
+ "mouth": "grin",
+ "hat": "topper",
+ "hair": "beard",
+ "body": "barrel",
+ "outfit": "vest",
+ "cloth": "#5a5648",
+ "cloth2": "#6a4a5a",
+ "feet": [
+  "bare",
+  "boot"
+ ],
+ "pack": "keg",
+ "holds": "club"
+}

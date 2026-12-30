@@ -1,10 +1,10 @@
 # Code characters
 
-Characters made from code instead of being sculpted. You write a short recipe, and out comes a 3D model with bones that can stand, run and jump.
+Characters made from code instead of being sculpted. You write a short recipe, and out comes a 3D model with bones that can run, jump, fight and fall over.
 
 ![Five characters from the same code](docs/cast.jpg)
 
-All five come from the same program. Only the recipe is different: skin, hair, curls, hat, outfit, what they carry, how tall they are. A recipe is about 500 characters of text, and the finished game model is about 1 MB.
+All five gnomes come from the same program. Only the recipe is different: skin, hair, curls, hat, outfit, what they carry, how tall they are. A recipe is about 500 characters of text, and the finished game model is about 1 MB.
 
 ## Try it
 
@@ -15,7 +15,7 @@ python -m code_characters                      # builds every character
 python -m http.server 8000 -d viewer           # then open http://localhost:8000
 ```
 
-In the viewer you can pick a character, run around and jump, look from every side, and read the code that made it. On a computer: arrow keys and space. On a phone: the stick and the button.
+In the viewer you can pick a character, run around and jump, look from every side, and read the code that made it. On a computer: arrow keys and space. On a phone: the stick and the buttons.
 
 ## Make your own
 
@@ -25,11 +25,38 @@ Copy a file in `characters/`, change some settings, and build it:
 python -m code_characters my-gnome
 ```
 
-Anything you leave out keeps its standard value. The full list is `BASE` at the top of [`character.py`](code_characters/character.py). A setting that does not exist is refused, so typing mistakes show at once.
+Anything you leave out keeps its standard value. The full list is `BASE` at the top of [`character.py`](code_characters/character.py) (gnomes) or [`goblin.py`](code_characters/goblin.py) (goblins). A setting that does not exist is refused, so typing mistakes show at once.
+
+## Goblins: made of swappable parts
+
+![Five goblins](docs/goblins.jpg)
+
+A goblin is a set of parts: head, nose, two ears, eyes, mouth, hat, hair, body, outfit, two feet, pack and something to hold. Every part fits every other part, and swapping one leaves the rest alone. Nothing on them is straight.
+
+![The same goblin with other heads](docs/goblin-swap.jpg)
+
+```json
+{"kind": "goblin", "name": "Grubb", "seed": 5, "head": "pear", "nose": "potato", "ears": ["bat", "floppy"], "hat": "pot"}
+```
+
+What a recipe leaves out is drawn from its `seed`, so any number is a goblin. In the viewer, press **Goblin!** (or G) and a random one runs out of the trees. Twelve are built for that; `python -m code_characters --goblins 40` builds more.
+
+To add a part, write one function in [`goblin.py`](code_characters/goblin.py) with `@part("hat")` above it. Its name is then a choice for every goblin.
+
+## Pick a fight
+
+![Hooble meets goblins](docs/fight.jpg)
+
+- **Swing** (F) attacks the goblin in front of you. A banner flies out with the result: Bonk!, Whack!, Clang! for a metal hat, Whiff! for a miss.
+- **True Strike** (E) marks the nearest goblin within 30 feet. Your next swing at that goblin rolls two dice and keeps the better one.
+- Goblins flinch, run off waving their arms, and drop when their hit points are gone. They do not hit back yet.
+- Click a goblin's name to see its scores.
+
+The dice follow the open fifth-edition rules: d20 plus bonus against armour class, 20 always hits and doubles the damage dice, 1 always misses. The page shows every roll. Goblins start from the book's goblin and their parts change the numbers: a barrel body is stronger, a pot on the head is one point of armour. See [`stats.py`](code_characters/stats.py) and [`rules.mjs`](viewer/rules.mjs).
 
 ## Use it in a game
 
-Each character is one `.glb` file with a skeleton of 19 bones and three movements: `idle`, `run` and `jump`. The format is glTF 2.0, which Godot, Blender and most engines read. The feet do not slide when the character moves 1.03 m for each second of `run` (times its `tall` setting).
+Each character is one `.glb` file with a skeleton of 19 bones and eight movements: `idle`, `run`, `jump`, `attack`, `cast`, `hurt`, `die` and `panic`. The format is glTF 2.0, which Godot, Blender and most engines read. The feet do not slide when the character moves 1.03 m for each second of `run` (times its `tall` setting).
 
 So far it has only been tested in the viewer here, not yet inside an engine.
 
@@ -39,14 +66,18 @@ So far it has only been tested in the viewer here, not yet inside an engine.
 |---|---|
 | [`shapes.py`](code_characters/shapes.py) | The building blocks: lumps, tubes, turned shapes, rings |
 | [`character.py`](code_characters/character.py) | Turns a recipe into a figure, piece by piece |
+| [`goblin.py`](code_characters/goblin.py) | The goblin parts and how they go together |
 | [`rig.py`](code_characters/rig.py) | The bones and the movements. A run is a table of where the foot is; the knees follow by geometry |
+| [`stats.py`](code_characters/stats.py) | Scores, hit points and armour for the dice |
 | [`glb.py`](code_characters/glb.py) | Writes the game file |
 | [`viewer/`](viewer) | The page, with no libraries |
 
-Tests: `python -m unittest tests.test_characters`
+Tests: `python -m unittest tests.test_characters tests.test_goblins` and `node --test tests/rules.test.mjs`
 
 ![Hooble](docs/hooble.jpg)
 
-The two pictures were drawn with [cadforge](https://github.com/Grimmethy/cadforge), our own open-source drawing tool.
+The pictures were drawn with [cadforge](https://github.com/Grimmethy/cadforge), our own open-source drawing tool.
 
-MIT licence.
+MIT licence for the code.
+
+This work includes material taken from the System Reference Document 5.1 ("SRD 5.1") by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode.

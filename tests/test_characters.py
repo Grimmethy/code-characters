@@ -66,7 +66,7 @@ class Files(unittest.TestCase):
         size = struct.unpack("<I", raw[12:16])[0]
         doc, body = json.loads(raw[20:20 + size]), raw[28 + size:]
         self.assertEqual((magic, version, total), (b"glTF", 2, len(raw)))
-        self.assertEqual([a["name"] for a in doc["animations"]], ["idle", "run", "jump"])
+        self.assertEqual([a["name"] for a in doc["animations"]], ["idle", "run", "jump", "attack", "cast", "hurt", "die", "panic"])
         self.assertEqual(len(doc["skins"][0]["joints"]), len(rig.NAMES))
         run, k = doc["animations"][1], 5
 
@@ -77,7 +77,8 @@ class Files(unittest.TestCase):
         turned, moved = {}, {}
         for c in run["channels"]:
             (turned if c["target"]["path"] == "rotation" else moved)[c["target"]["node"]] = value(run["samplers"][c["sampler"]]["output"])
-        R, M = rig.run(k / 16)
+        mesh = character(dict(cc.recipe("baker"), tall=1.), .35)
+        R, M = rig.clips(rig.GNOME, mesh["T"].reshape(-1, 3), mesh["B"].repeat(3))["run"][0](k / 16)
         want = rig.bones_at(R, M)
         world = {}
         for i, (n, (parent, p)) in enumerate(rig.BONES.items()):

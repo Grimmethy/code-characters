@@ -112,7 +112,7 @@ def write(mesh, path, clips=rig.CLIPS, size=SIZE):
         doc.update(nodes=nodes, scenes=[dict(nodes=[0, len(nodes) - 1])], animations=[])
         for name, (move, seconds, steps) in clips.items():
             time = out.add(np.linspace(0, seconds, steps + 1).astype("float32"), "SCALAR", bounds=True)
-            poses = [move(i / steps if name != "run" else (i / steps) % 1) for i in range(steps + 1)]
+            poses = [move(i / steps if name not in ("run", "panic") else (i / steps) % 1) for i in range(steps + 1)]
             channels, samplers = [], []
 
             def channel(node, what, values, form):
