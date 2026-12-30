@@ -51,7 +51,7 @@ You start in a fenced farmyard in the middle of a round arena of hex tiles. Thre
 
 Press **Arena** to try other sizes, hills, bare ground and trees, or a new layout. You see it from above while you change it, and the page remembers it. Big arenas are heavier to draw: about 200,000 triangles at 14 tiles, 570,000 at 30.
 
-The recipe follows the arena of [Elementals](https://github.com/Grimmethy/Elementals): a farmstead of ten tiles, a stone wall on the last ring, rolling levels. The gate and the hovel's place are new. The map, the heights, who can walk where and the way round a fence come from a small Rust library built on hexgrid ([`arena.wasm`](viewer/arena.wasm), 63 kB); [`arena.mjs`](viewer/arena.mjs) turns that into things to draw, and [`places.py`](code_characters/places.py) models the house, the hovel and everything else.
+The recipe follows the arena of [Elementals](https://github.com/Grimmethy/Elementals): a farmstead of ten tiles, a stone wall on the last ring, rolling levels. The gate and the hovel's place are new. The map, the heights, who can walk where and the way round a fence come from a small Rust library built on [hexgrid](https://github.com/Grimmethy/hexgrid) ([`arena.wasm`](viewer/arena.wasm), 63 kB); [`arena.mjs`](viewer/arena.mjs) turns that into things to draw, and [`places.py`](code_characters/places.py) models the house, the hovel and everything else.
 
 ## Goblins: made of swappable parts
 
