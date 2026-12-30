@@ -15,7 +15,7 @@ python -m code_characters                      # builds every character
 python -m http.server 8000 -d viewer           # then open http://localhost:8000
 ```
 
-In the viewer you can pick a character, run around and jump, look from every side, and read the code that made it. On a computer, click the scene to play. On a phone, hold it sideways and use the stick and the buttons.
+In the viewer you can pick a character, run around an arena, fight goblins, look from every side, and read the code that made it. On a computer, click the scene to play. On a phone, hold it sideways and use the stick and the buttons.
 
 ## Make your own
 
@@ -39,9 +39,19 @@ The viewer opens with ten empty places. Pick one and make a commoner: human, elf
 * **Looks and clothes:** hair, beard, horns or crest, and several choices each for top, bottoms, shoes, belt and hat.
 * **Colours:** three sliders each for skin, hair, eyes and every garment.
 
-A character is saved when you enter the forest and is there next time. It is kept in that browser only, so a phone and a computer each have their own ten.
+A character is saved when you enter the arena and is there next time. It is kept in that browser only, so a phone and a computer each have their own ten.
 
 Every head, hairstyle and garment is one small model on the same bones, coloured only light and dark. The page dyes the pieces and one function moves every point to fit the body, so clothes fit everybody. To add a garment, write one function in [`people.py`](code_characters/people.py) and add its name to the list in [`people.mjs`](viewer/people.mjs). To open the ready-made characters straight away, add `?character=hooble` to the address.
+
+## The arena
+
+![The farmyard, the goblin hovel, and the arena from above](docs/arena.jpg)
+
+You start in a fenced farmyard in the middle of a round arena of hex tiles. Three steps from the wall, on a random side, stands a goblin hovel; the gate of the farm faces it and its smoke shows the way. A few goblins come out by themselves and stay near it until they see you. **Goblin!** (or G) calls one that walks straight to you, round the fence and through the gate. **Shoo** sends them all home.
+
+Press **Arena** to try other sizes, hills, bare ground and trees, or a new layout. You see it from above while you change it, and the page remembers it. Big arenas are heavier to draw: about 200,000 triangles at 14 tiles, 570,000 at 30.
+
+The recipe follows the arena of [Elementals](https://github.com/Grimmethy/Elementals): a farmstead of ten tiles, a stone wall on the last ring, rolling levels. The gate and the hovel's place are new. The map, the heights, who can walk where and the way round a fence come from a small Rust library built on hexgrid ([`arena.wasm`](viewer/arena.wasm), 63 kB); [`arena.mjs`](viewer/arena.mjs) turns that into things to draw, and [`places.py`](code_characters/places.py) models the house, the hovel and everything else.
 
 ## Goblins: made of swappable parts
 
@@ -55,7 +65,7 @@ A goblin is a set of parts: head, nose, two ears, eyes, mouth, hat, hair, body, 
 {"kind": "goblin", "name": "Grubb", "seed": 5, "head": "pear", "nose": "potato", "ears": ["bat", "floppy"], "hat": "pot"}
 ```
 
-What a recipe leaves out is drawn from its `seed`, so any number is a goblin. In the viewer, press **Goblin!** (or G) and a random one runs out of the trees. Twelve are built for that; `python -m code_characters --goblins 40` builds more.
+What a recipe leaves out is drawn from its `seed`, so any number is a goblin. In the viewer, press **Goblin!** (or G) and a random one comes out of the hovel for you. Twelve are built for that; `python -m code_characters --goblins 40` builds more.
 
 To add a part, write one function in [`goblin.py`](code_characters/goblin.py) with `@part("hat")` above it. Its name is then a choice for every goblin.
 

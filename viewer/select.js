@@ -16,7 +16,7 @@ export function menu(root, game) {
     root.replaceChildren(make('h1', {textContent: 'Your characters'}), make('div', {className: 'places'}, ...all.people.map((p, i) => {
       const b = button('', () => { at = i; sure = false; p ? places() : begin(); }, {className: 'place'}); b.setAttribute('aria-pressed', i === at && !!p); b.setAttribute('aria-label', p ? `${p.name}, ${RACES[p.race].name}` : `Place ${i + 1}: empty`);
       if (p?.picture) b.append(make('img', {src: p.picture, alt: ''})); else b.append(make('i', {textContent: p ? '' : '+'})); b.append(make('b', {textContent: p ? p.name : 'Empty'}), make('small', {textContent: p ? RACES[p.race].name : ' '})); return b; })),
-      who ? make('div', {className: 'foot'}, button('Enter the forest', () => enter(who), {className: 'go'}), button('Change', () => begin(who)), button(sure ? `Delete ${who.name} for good?` : 'Delete', () => { if (!sure) { sure = true; const f = root.querySelector('.bin'); f.textContent = `Delete ${who.name} for good?`; f.classList.add('sure'); return; } all.people[at] = null; if (all.last === at) all.last = -1; at = -1; store(); places(); }, {className: 'bin'}))
+      who ? make('div', {className: 'foot'}, button('Enter the arena', () => enter(who), {className: 'go'}), button('Change', () => begin(who)), button(sure ? `Delete ${who.name} for good?` : 'Delete', () => { if (!sure) { sure = true; const f = root.querySelector('.bin'); f.textContent = `Delete ${who.name} for good?`; f.classList.add('sure'); return; } all.people[at] = null; if (all.last === at) all.last = -1; at = -1; store(); places(); }, {className: 'bin'}))
         : make('p', {textContent: 'Pick an empty place to make somebody.'}), button('Meet the ready-made ones', () => game.others(), {className: 'plain'}));
   }
   function begin(p) { person = p ? structuredClone(p) : commoner('human'); tab = 'Race'; workshop(); change(); }
@@ -37,7 +37,7 @@ export function menu(root, game) {
     const name = make('input', {type: 'text', maxLength: 24, placeholder: 'Name', value: person.name, oninput: () => { person.name = name.value; }}); name.setAttribute('aria-label', 'Name');
     const page = make('div', {className: 'page'}, ...parts[tab]());
     root.replaceChildren(make('div', {className: 'head'}, button('‹ Back', places, {className: 'plain'}), name, button('Surprise me', () => { const n = person.name; person = anybody(); person.name = n; again(); })), make('div', {className: 'tabs'}, ...Object.keys(parts).map(t => { const b = button(t, () => { tab = t; workshop(); }); b.setAttribute('aria-pressed', t === tab); return b; })), page,
-      make('div', {className: 'foot'}, button('Enter the forest', () => enter(person), {className: 'go'})));
+      make('div', {className: 'foot'}, button('Enter the arena', () => enter(person), {className: 'go'})));
     if (was === tab) page.scrollTop = kept;
   }
   async function enter(p) {

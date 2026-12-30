@@ -2,8 +2,9 @@
 import {attack, shout, words, mod, sweet, power, force, touches, guarded, facing, stored, sight, breathe, parried, FULL, COST, OPEN, ROUND, WIND, HIT, OVER} from './rules.mjs';
 import {shape, pieces, dye, stats as commonerStats} from './people.mjs';
 import {menu as characterMenu} from './select.js';
+import * as A from './arena.mjs';
 const $ = id => document.getElementById(id), base = new URL('.', import.meta.url);
-const gl = $('view').getContext('webgl2', {antialias: true, stencil: true});
+const gl = $('view').getContext('webgl2', {antialias: true, stencil: true, alpha: false});
 const say = t => { $('note').textContent = t; };
 
 // ---- small maths: matrices are 16 numbers, column by column
@@ -23,7 +24,7 @@ const LIGHT = `vec3 lit(vec3 c, vec3 n, vec3 v, float metal){ vec3 s=normalize(v
  vec3 sky=mix(vec3(.30,.33,.30),vec3(.52,.60,.72),n.y*.5+.5); vec3 o=c*(sky*.95+vec3(1.25,1.13,.94)*sun); float shine=pow(max(dot(n,normalize(s+v)),0.),mix(18.,60.,metal));
  o+=mix(vec3(.05),c*2.2+.25,metal)*shine*step(0.,d); o+=c*vec3(.5,.62,.8)*pow(1.-max(dot(n,v),0.),3.)*.55; return o; }
  vec3 show(vec3 c){ c=c*(1.+c*.12)/(1.+c*.55)*1.18; return pow(clamp(c,0.,1.),vec3(1./2.2)); }`;
-const FOG = 'vec3 fog(vec3 c,float d){ return mix(c,vec3(.62,.79,.90),1.-exp(-pow(d*.040,2.5))); }';
+const FOG = 'uniform float haze;vec3 fog(vec3 c,float d){ return mix(c,vec3(.62,.79,.90),1.-exp(-pow(d*haze,2.5))); }';
 function program(v, f) {
   const p = gl.createProgram();
   for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const h = gl.createShader(t); gl.shaderSource(h, HEAD + s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(h)); gl.attachShader(p, h); }
@@ -33,9 +34,11 @@ function program(v, f) {
 }
 let solid, ground, fx, strip;
 function programs() {
-  solid = program(`layout(location=0)in vec3 P;layout(location=1)in vec3 N;layout(location=2)in vec4 C;layout(location=3)in uvec4 J;layout(location=4)in vec4 W;
-   uniform mat4 view,place,bones[20];uniform vec3 tint;uniform bool alive,shade;out vec3 n,c,w;
-   void main(){ mat4 m=alive?bones[J.x]*W.x+bones[J.y]*W.y:mat4(1.); m=place*m; vec4 q=m*vec4(P,1.); if(shade){ q.xz-=vec2(.55,.6)/.9*q.y; q.y=.004; } w=q.xyz; n=mat3(m)*N; c=C.rgb*tint; gl_Position=view*q; }`,
+  solid = program(`layout(location=0)in vec3 P;layout(location=1)in vec3 N;layout(location=2)in vec4 C;layout(location=3)in uvec4 J;layout(location=4)in vec4 W;layout(location=5)in vec4 S;layout(location=6)in vec3 K;
+   uniform mat4 view,place,bones[20];uniform vec3 tint;uniform bool alive,shade;uniform highp sampler2D high;uniform vec4 field;out vec3 n,c,w;
+   float low(vec2 p){ vec2 g=clamp((p+field.x)/field.y,vec2(0),vec2(field.z-1.001)),i=floor(g),f=g-i; ivec2 a=ivec2(i); return mix(mix(texelFetch(high,a,0).r,texelFetch(high,a+ivec2(1,0),0).r,f.x),mix(texelFetch(high,a+ivec2(0,1),0).r,texelFetch(high,a+ivec2(1,1),0).r,f.x),f.y); }
+   void main(){ mat4 m=alive?bones[J.x]*W.x+bones[J.y]*W.y:mat4(1.); m=place*m; vec4 q=m*vec4(P,1.); float s_=sin(S.w),c_=cos(S.w); mat3 T=mat3(c_,0,-s_,0,1,0,s_,0,c_); q.xyz=T*(q.xyz*K)+S.xyz;                 // S and K: one of many that look the same
+    if(shade){ vec2 d=vec2(.55,.6)/.9; float h=low(q.xz-d*max(0.,q.y-low(q.xz))); q.xz-=d*max(0.,q.y-h); q.y=low(q.xz)+.02; } w=q.xyz; n=T*(mat3(m)*N/K); c=C.rgb*tint; gl_Position=view*q; }`,
   `in vec3 n,c,w;uniform vec3 eye;uniform float metal,glow;uniform bool shade;out vec4 o;${LIGHT}${FOG}
    void main(){ if(shade){ o=vec4(.03,.07,.02,.38); return; } vec3 v=normalize(eye-w); vec3 r=glow>.5?c*1.9+.12:lit(c,normalize(n),v,metal); o=vec4(show(fog(r,distance(eye,w))),1.); }`);
   fx = program(`layout(location=0)in vec3 P;layout(location=1)in vec2 U;uniform mat4 view;out vec2 u;void main(){ u=U; gl_Position=view*vec4(P,1.); }`,
@@ -48,10 +51,12 @@ function programs() {
     float a=mix(1.,.35+.65*step(.45,fract(u.y*7.+.3)),w)*smoothstep(0.,.12,u.x);
     float s=(u.x-.24)/.72; if(s>0.&&s<1.){ vec4 t=texture(word,vec2(turned?1.-s:s,1.-u.y)); c=mix(c,t.rgb,t.a); } o=vec4(c,a*fade); }`);
   strip = gl.createVertexArray(); gl.bindVertexArray(strip); strip.b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, strip.b); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 20, 12); gl.bindVertexArray(null);
-  ground = program(`layout(location=0)in vec2 P;uniform mat4 view;uniform vec3 eye;out vec3 w;void main(){ w=vec3(P.x*60.+eye.x,0.,P.y*60.+eye.z); gl_Position=view*vec4(w,1.); }`,
-  `in vec3 w;uniform vec3 eye;out vec4 o;${LIGHT}${FOG} float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5); }
+  ground = program(`layout(location=0)in vec3 P;layout(location=1)in vec2 E;uniform mat4 view;out vec3 w;out vec2 e;void main(){ w=P; e=E; gl_Position=view*vec4(P,1.); }`,
+  `in vec3 w;in vec2 e;uniform vec3 eye;out vec4 o;${LIGHT}${FOG} float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5); }
    float s(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
-   void main(){ float a=s(w.xz*.9)*.6+s(w.xz*3.1)*.4, b=s(w.xz*.35+9.); vec3 c=mix(vec3(.115,.275,.07),vec3(.20,.39,.10),a); c=mix(c,vec3(.34,.24,.13),smoothstep(.60,.70,b+.10*a)); c*=.92+.16*s(w.xz*24.); o=vec4(show(fog(lit(c,vec3(0,1,0),normalize(eye-w),0.)*.86,distance(eye,w))),1.); }`);
+   void main(){ float d=distance(eye,w),a=s(w.xz*.9)*.6+s(w.xz*3.1)*.4; vec3 c=mix(vec3(.115,.275,.07),vec3(.20,.39,.10),a); c=mix(c,mix(vec3(.30,.20,.10),vec3(.42,.31,.18),a),smoothstep(.38,.62,e.y+.35*(s(w.xz*2.3)-.5))); c*=.92+.16*s(w.xz*24.);
+    vec3 n=normalize(cross(dFdx(w),dFdy(w))); n*=sign(n.y+1e-6); float r=max(fwidth(e.x),1e-4); c*=1.-.20*smoothstep(1.-.035-r,1.-.02,e.x)*smoothstep(.6,.05,r);       // the edge of the tile
+    o=vec4(show(fog(lit(c,normalize(n+vec3(0,.6,0)),normalize(eye-w),0.)*.86,d)),1.); }`);
 }
 
 // ---- reading a .glb file
@@ -102,28 +107,37 @@ function bones(m, list, twist = 0) {                                   // list: 
   return out;
 }
 
-const me = {x: 0, z: 0, way: 0, speed: 0, idle: 0, run: 0, act: null, t: 0, fear: 0, turn: 0, hp: 1, air: 100, rest: 0}, cam = {way: .5, tip: .16, far: 2.9, x: 0, z: 0, over: 0}, play = {on: false, free: false, side: 'R', guard: null}, keys = new Set(), stick = {x: 0, y: 0};
+const me = {x: 0, z: 0, way: 0, speed: 0, idle: 0, run: 0, act: null, t: 0, fear: 0, turn: 0, hp: 1, air: 100, rest: 0}, cam = {way: .5, tip: .16, far: 2.9, x: 0, y: 0, z: 0, over: 0, near: 1}, play = {on: false, free: false, side: 'R', guard: null}, keys = new Set(), stick = {x: 0, y: 0};
 const RUN = 27.2 / 40 / .66 * 1.0;                                     // metres a second at which the feet do not slide
-let hero, wood, drawing = false, tall = 1;
+let hero, drawing = false, tall = 1;
 function wish() {
   let x = stick.x, y = stick.y; const on = (...k) => k.some(n => keys.has(n));
   if (on('a', 'arrowleft')) x -= 1; if (on('d', 'arrowright')) x += 1; if (on('w', 'arrowup')) y -= 1; if (on('s', 'arrowdown')) y += 1;
-  if (inMenu()) return [0, 0, 0]; const l = Math.hypot(x, y); return l > 1 ? [x / l, y / l, 1] : [x, y, l];
+  if (inMenu() || !$('arena').hidden) return [0, 0, 0]; const l = Math.hypot(x, y); return l > 1 ? [x / l, y / l, 1] : [x, y, l];
 }
-// ---- goblins: they run out of the trees, gather round you, hop about, and scatter when you charge at them
-const EDGE = 9.6, mob = [], models = new Map(), tallOf = r => r.tall || (r.kind === 'goblin' ? .82 : 1), chance = (a, b) => a + Math.random() * (b - a);
+// ---- goblins: they come out of the hovel, gather round you, hop about, and scatter when you charge at them
+const mob = [], models = new Map(), tallOf = r => r.tall || (r.kind === 'goblin' ? .82 : 1), chance = (a, b) => a + Math.random() * (b - a);
 let wild = [], coming = 0;
-const crowd = () => { const n = mob.filter(g => !g.leaving && g.hp > 0).length; $('away').hidden = !n; say(n ? `${n} goblin${n > 1 ? 's' : ''} in the forest.` : 'All quiet again.'); };
-async function spawn() {
-  if (inMenu()) return;
+const crowd = () => { const n = mob.filter(g => !g.leaving && g.hp > 0).length; $('away').hidden = !n; say(n ? `${n} goblin${n > 1 ? 's' : ''} about.` : 'All quiet again.'); };
+async function spawn(sent = true) {                                   // sent: this one comes straight for you. The others stay near the hovel until they see you
+  if (inMenu() || !map) return;
   if (!wild.length) return say('There are no goblins built yet.');
   const who = wild[Math.floor(Math.random() * wild.length)]; coming++; if (!models.has(who.file)) models.set(who.file, load(who.file));
   try {
-    const m = await models.get(who.file), a = cam.way + Math.PI + chance(-.9, .9), x = Math.sin(a) * EDGE, z = Math.cos(a) * EDGE;
-    mob.push({m, tall: tallOf(who.recipe), x, z, way: a + Math.PI, speed: 1, idle: chance(0, 2), run: chance(0, .6), act: null, t: 0, fear: 0, sink: 0, name: who.recipe.name, stats: who.stats, hp: who.stats.hp, wait: 0, goal: null, rage: chance(2.5, 6), nerve: chance(.7, 1.3), air: FULL, rest: 0, open: 0, slow: .5}); crowd();         // slow: goblins swing slowly enough for you to answer
+    const m = await models.get(who.file), [hx, hz] = map.den, [dx, dz] = map.door, x = hx + (dx - hx) * .45, z = hz + (dz - hz) * .45; if (inMenu()) return;
+    mob.push({m, tall: tallOf(who.recipe), x, z, y: arena.ground(x, z), way: Math.atan2(dx - hx, dz - hz), through: 'out', hunts: sent === true, sent: sent === true, speed: .6, idle: chance(0, 2), run: chance(0, .6), act: null, t: 0, fear: 0, sink: 0, name: who.recipe.name, stats: who.stats, hp: who.stats.hp, wait: 0, goal: null, rage: chance(2.5, 6), nerve: chance(.7, 1.3), air: FULL, rest: 0, open: 0, slow: .5}); if (sent) say(`${who.recipe.name} comes out of the hovel.`); crowd2();         // slow: goblins swing slowly enough for you to answer
   } catch (e) { models.delete(who.file); say('That goblin got lost: ' + e.message); } finally { coming--; }
 }
 const shoo = () => { for (const g of mob) if (g.hp > 0) { g.leaving = true; g.goal = null; } crowd(); };
+const SEES = 8, LOST = 15, ABOUT = 3; let due = 4;                      // metres; how many come out by themselves; seconds until the next
+function hovel(dt) {
+  if (!play.on || !map || !wild.length || $('arena').hidden === false || (due -= dt) > 0) return; due = chance(7, 14); if (mob.filter(g => g.hp > 0).length + coming < ABOUT) spawn(false);
+}
+/** Where to put your feet to get to the goal: straight there, or round the fence. Asked a few times a second. */
+function route(g, to, dt) {
+  if (g.through || Math.hypot(to[0] - g.x, to[1] - g.z) < .3) return to; if ((g.ask = (g.ask || 0) - dt) < 0 || !g.next) { g.ask = chance(.15, .3); g.next = arena.way(g.x, g.z, to[0], to[1], BODY); } return g.next;
+}
+const BODY = .2, spot = (x, z) => { const r = Math.hypot(x, z), k = r > map.inner ? map.inner / r : 1; return arena.walk(x * k, z * k, x * k, z * k, BODY + .05); };         // a place somebody can stand
 
 // ---- the fight
 const AIM = 1.7, effects = [], isSwing = o => !!o.act && o.act.startsWith('attack'), isBlock = o => !!o.act && o.act.startsWith('block');
@@ -176,13 +190,13 @@ function side(from) {
 }
 function release() { if (!me.hold) return; me.power = power(me.held); tire(me, COST.heavy * me.power); loose(me, me.aim ? far(me.aim) : .86, .9); }
 const put = (m, v) => [0, 1, 2].map(i => m[i] * v[0] + m[4 + i] * v[1] + m[8 + i] * v[2] + m[12 + i]);
-const place = o => { const a = (o.way + (o.turn || 0)) / 2; return pose([0, Math.sin(a), 0, Math.cos(a)], [o.x, -(o.sink || 0), o.z]); };
+const place = o => { const a = (o.way + (o.turn || 0)) / 2; return pose([0, Math.sin(a), 0, Math.cos(a)], [o.x, (o.y || 0) - (o.sink || 0), o.z]); };
 function weapon(o, m, list) {                                          // from the hand to the end of what it holds, where it is in the world
   const h = bones(m, list, o.turn).subarray(144, 160), p = place(o); return [m.grip, m.tip].map(v => put(p, put(h, v)));
 }
 function sweep(o, m, targets, touch) {                                 // follow the weapon through the part of the swing that has just passed
   const len = m.clips[o.act].length, a = Math.max(o.was, WIND * len), b = Math.min(o.t, OVER * len), n = Math.ceil((b - a) * 125), at = o.act; o.was = o.t;
-  for (let i = 1; i <= n && o.act === at; i++) { const t = a + (b - a) * i / n, w = weapon(o, m, [[at, t, 1]]); for (const g of targets) if (!o.hit.has(g) && touches(...w, g)) { o.hit.add(g); touch(g, t / len); if (o.act !== at) break; } }
+  for (let i = 1; i <= n && o.act === at; i++) { const t = a + (b - a) * i / n, w = weapon(o, m, [[at, t, 1]]).map(([x, y, z]) => [x, y - (o.y || 0), z]); for (const g of targets) if (!o.hit.has(g) && touches(...w, g)) { o.hit.add(g); touch(g, t / len); if (o.act !== at) break; } }
 }
 const STEP = .35;                                                       // the step is done before the weapon comes round
 function carry(o, m, dt) {                                             // the step that goes with a swing
@@ -225,9 +239,9 @@ function banner(word, tint, from = me.from) {
   x.font = 'italic 900 170px "Arial Black",Impact,system-ui,sans-serif'; const wide = [...word].map(l => x.measureText(l).width + 14), all = wide.reduce((a, b) => a + b), k = Math.min(1, 960 / all), gap = Math.min(40, (960 - all * k) / n); let at = 512 - (all * k + gap * (n - 1)) / 2;
   [...word].forEach((l, i) => { x.save(); x.translate(at + wide[i] * k / 2, 97 + (i % 2 ? 6 : -6)); x.rotate((i % 2 ? 1 : -1) * .05); x.scale(k, 1); x.lineWidth = 26; x.strokeStyle = '#2a1410'; x.strokeText(l, 0, 0); x.fillStyle = '#fff6d8'; x.fillText(l, 0, 0); x.restore(); at += wide[i] * k + gap; });
   const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  effects.push({word, tex, tint, t: 0, x: me.x, z: me.z, way: me.way, from, size: tall});
+  effects.push({word, tex, tint, t: 0, x: me.x, y: me.y || 0, z: me.z, way: me.way, from, size: tall});
 }
-function pop(g, n, high = g.tall) { const e = document.createElement('div'); e.className = 'pop'; e.textContent = n; $('tags').append(e); effects.push({pop: e, t: 0, x: g.x, z: g.z, y: high * 1.15}); }
+function pop(g, n, high = g.tall) { const e = document.createElement('div'); e.className = 'pop'; e.textContent = n; $('tags').append(e); effects.push({pop: e, t: 0, x: g.x, z: g.z, y: (g.y || 0) + high * 1.15}); }
 function fight(dt) {
   if (isSwing(me)) {
     const len = hero.clips[me.act].length; carry(me, hero, dt); sweep(me, hero, alive(), land);
@@ -238,7 +252,7 @@ function fight(dt) {
   [me.air, me.rest] = breathe(me.air, me.rest, dt, isBlock(me)); for (const g of mob) { [g.air, g.rest] = breathe(g.air, g.rest, dt, isBlock(g), 13); if (g.open) { g.open = Math.max(0, g.open - dt); g.speed = 0; } }
   if (!me.act && play.guard) guard(play.guard);
   if (isBlock(me)) me.t = play.guard ? Math.min(me.t, .5) : Math.max(me.t, .88);
-  if (me.hp <= 0 && me.act === 'die' && me.t > hero.clips.die.length + 1.8) { me.hp = me.stats.hp; me.air = FULL; act(me, 'jump'); for (const g of mob) g.rage = chance(4, 8); say('Back on your feet.'); }
+  if (me.hp <= 0 && me.act === 'die' && me.t > hero.clips.die.length + 1.8) { me.hp = me.stats.hp; me.air = FULL; act(me, 'jump'); for (const g of mob) g.rage = chance(4, 8); Object.assign(me, {x: 0, z: 0, y: 0, ox: 0, oz: 0}); for (const g of mob) g.hunts = g.sent; say('You wake up in the farmyard.'); }
   for (const g of alive()) if (isSwing(g)) { carry(g, g.m, dt); sweep(g, g.m, me.hp > 0 ? [me] : [], (_, u) => suffer(g, u)); }
   for (const g of [me, ...mob]) if (g.px || g.pz) { g.x += g.px * dt; g.z += g.pz * dt; const k = Math.exp(-6 * dt); g.px *= k; g.pz *= k; }
   for (const g of mob) {
@@ -269,7 +283,7 @@ function warn(g, view, W, H) {                                         // the si
   const on = g.hp > 0 && isSwing(g) && g.t < HIT * g.m.clips[g.act].length && far(g) < sight(me.stats.wis);
   if (!on) { if (g.warn) { g.warn.remove(); g.warn = null; } return; }
   if (!g.warn) { g.warn = document.createElement('div'); g.warn.className = 'warn'; $('tags').append(g.warn); }
-  compass(g.warn, facing[g.from], g.hold && !g.tell ? '' : 'now'); const y = g.tall * .62, w = view[3] * g.x + view[7] * y + view[11] * g.z + view[15]; let a = (view[0] * g.x + view[4] * y + view[8] * g.z + view[12]) / Math.abs(w), b = (view[1] * g.x + view[5] * y + view[9] * g.z + view[13]) / Math.abs(w);
+  compass(g.warn, facing[g.from], g.hold && !g.tell ? '' : 'now'); const y = g.y + g.tall * .62, w = view[3] * g.x + view[7] * y + view[11] * g.z + view[15]; let a = (view[0] * g.x + view[4] * y + view[8] * g.z + view[12]) / Math.abs(w), b = (view[1] * g.x + view[5] * y + view[9] * g.z + view[13]) / Math.abs(w);
   if (w < .2 || Math.abs(a) > .9) { a = a < 0 ? -.9 : .9; b = 0; }                                                       // out of view: at the edge of the screen on that side
   g.warn.style.transform = `translate(${(a * .5 + .5) * W}px,${(.5 - Math.max(-.7, Math.min(.7, b)) * .5) * H}px) translate(-50%,-50%)`;
 }
@@ -280,7 +294,7 @@ function tags(view, W, H) {                                            // names 
     warn(g, view, W, H); const want = g.hp > 0 && (far(g) < 3.2 || (mark && mark.who === g) || g.hp < g.stats.hp);
     if (!want) { if (g.tag) { g.tag.remove(); g.tag = null; } continue; }
     if (!g.tag) { g.tag = document.createElement('button'); g.tag.append('', document.createElement('i')); g.tag.onclick = () => card(g); $('tags').append(g.tag); }
-    const t = `${g.name} ${g.hp}/${g.stats.hp}${g.open ? ' wide open!' : g.air < COST.goblinBlock ? ' puffed' : ''}`; if (g.tag.firstChild.data !== t) { g.tag.firstChild.data = t; g.tag.style.setProperty('--hp', 100 * g.hp / g.stats.hp + '%'); if (shown_ === g) card(g); } g.tag.className = 'tag' + (mark && mark.who === g ? ' marked' : ''); put(g.tag, g.x, g.tall * 1.32, g.z);
+    const t = `${g.name} ${g.hp}/${g.stats.hp}${g.open ? ' wide open!' : g.air < COST.goblinBlock ? ' puffed' : ''}`; if (g.tag.firstChild.data !== t) { g.tag.firstChild.data = t; g.tag.style.setProperty('--hp', 100 * g.hp / g.stats.hp + '%'); if (shown_ === g) card(g); } g.tag.className = 'tag' + (mark && mark.who === g ? ' marked' : ''); put(g.tag, g.x, g.y + g.tall * 1.32, g.z);
   }
   for (const e of effects) if (e.pop) { put(e.pop, e.x, e.y + e.t * .45, e.z); e.pop.style.opacity = Math.min(1, (1.35 - e.t) * 2); }
 }
@@ -289,12 +303,14 @@ function sparkle(view, eye, tip) {                                     // the ma
   const paint = (list, kind, tint, grow, fade, turned = false) => { gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.STREAM_DRAW); gl.uniform1f(fx.at.kind, kind); gl.uniform3fv(fx.at.tint, tint); gl.uniform1f(fx.at.grow, grow); gl.uniform1f(fx.at.fade, fade); gl.uniform1i(fx.at.turned, turned ? 1 : 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, list.length / 5); };
   const quad = (c, a, b) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].flatMap(([u, v]) => [c[0] + a[0] * u + b[0] * v, c[1] + a[1] * u + b[1] * v, c[2] + a[2] * u + b[2] * v, u, v]);
   const right = [view[0], view[4], view[8]].map(v => v), R = unit(right), glow = me.act === 'cast' ? Math.min(1, me.t * 3) : mark ? .85 : 0;
-  if (mark) paint(quad([mark.who.x, .012, mark.who.z], [.55, 0, 0], [0, 0, .55]), 1, [1, .74, .12], before / 1400 % 1, Math.min(1, mark.left));
+  if (mark) { const g = mark.who, h = .3, sx = (arena.ground(g.x + h, g.z) - arena.ground(g.x - h, g.z)) / 2 / h, sz = (arena.ground(g.x, g.z + h) - arena.ground(g.x, g.z - h)) / 2 / h; paint(quad([g.x, g.y + .03, g.z], [.55, .55 * sx, 0], [0, .55 * sz, .55]), 1, [1, .74, .12], before / 1400 % 1, Math.min(1, mark.left)); }
   if (glow) { const look_ = unit(sub(eye, tip)), side = unit(cross([0, 1, 0], look_)), up = cross(look_, side), s = .42 + .04 * Math.sin(before / 90); paint(quad(tip, side.map(v => v * s), up.map(v => v * s)), 2, [1, .82, .30], 0, glow * .9); }
+  if (map) { const [hx, hz] = map.den, a = Math.atan2(-hx, -hz), y0 = arena.ground(hx, hz) + 1.85, x0 = hx + .57 * Math.cos(a) - .3 * Math.sin(a), z0 = hz - .57 * Math.sin(a) - .3 * Math.cos(a), N = 16;       // smoke over the hovel: you can find it from anywhere
+    for (let i = 0; i < N; i++) { const f = (i + before / 900 % 1) / N, s = .16 + f * 1.1, c = [x0 + f * f * 1.6 + .12 * Math.sin(i * 2.4), y0 + f * 6, z0 + f * .5], look_ = unit(sub(eye, c)), side = unit(cross([0, 1, 0], look_)), up = cross(look_, side); paint(quad(c, side.map(v => v * s), up.map(v => v * s)), 2, [.36, .35, .36], 0, .75 * (1 - f) * Math.min(1, f * 12)); } }
   gl.disable(gl.DEPTH_TEST);
   for (const e of effects) {
     if (!e.tex) continue; const N = 36, list = [], across = Math.cos(e.way) * R[0] - Math.sin(e.way) * R[2], side = (e.from === 'R' ? across : e.from === 'L' ? -across : Math.sin(e.way) * R[0] + Math.cos(e.way) * R[2]) < 0 ? -1 : 1;       // it flies the way the weapon goes on the screen,
-    const mid = [e.x, .62 * e.size, e.z], toEye = unit(sub(eye, mid)), up = cross(toEye, R), k = e.size * (1 + .1 * e.t) * Math.min(1, 1.45 * innerWidth / innerHeight), push = .3 * e.size;     // and always faces you
+    const mid = [e.x, e.y + .62 * e.size, e.z], toEye = unit(sub(eye, mid)), up = cross(toEye, R), k = e.size * (1 + .1 * e.t) * Math.min(1, 1.45 * innerWidth / innerHeight), push = .3 * e.size;     // and always faces you
     for (let i = 0; i <= N; i++) {
       const f = i / N, a = (168 - 146 * f) * Math.PI / 180, c = Math.cos(a) * side, h = Math.sin(a), half = .125 * k * (1 + Math.max(0, .15 - Math.abs(e.t - .15)) * 1.6);
       const at = r => [0, 1, 2].map(j => mid[j] + toEye[j] * push + R[j] * c * (.72 * k + r) + up[j] * h * (.57 * k + r)); list.push(...at(-half), f, 0, ...at(half), f, 1);
@@ -320,15 +336,25 @@ function think(g, dt) {
   if (g.open) return [null, 0];
   if (isSwing(g)) return raid(g, dt, near, Math.atan2(-dx, -dz));
   if (me.hp > 0 && !g.leaving && !g.scared && !g.flee && near < 4 && (g.rage -= dt) < 0 && !g.act && !g.plan && g.air >= COST.goblinSwing) { ready(g, 'RLH'[Math.floor(Math.random() * 3)]); g.wind = chance(.7, 1.3); g.goal = null; return [Math.atan2(-dx, -dz), 0]; }
-  if (g.leaving) { const r = Math.hypot(g.x, g.z) || 1; g.goal = [g.x / r * (EDGE + 1), g.z / r * (EDGE + 1)]; g.wait = 0; }
-  else if (!g.scared && !g.act && (g.flee || (near < .95 * g.nerve && me.speed > .5 && me.hp > 0 && !stands(g)))) { const a = Math.atan2(dx, dz) + chance(-.7, .7), r = g.flee ? chance(4, 6) : chance(2.5, 4); g.goal = [me.x + Math.sin(a) * r, me.z + Math.cos(a) * r]; g.scared = true; g.flee = 0; g.wait = 0; }
-  else if (!g.goal && (g.wait -= dt) < 0) { const a = chance(0, 6.28), r = chance(1.1, 2.6); g.goal = [me.x + Math.sin(a) * r, me.z + Math.cos(a) * r]; }
-  if (g.goal && !g.leaving) { const r = Math.hypot(...g.goal); if (r > 6.5) g.goal = g.goal.map(v => v * 6.5 / r); }
-  let pace = 0, look = Math.atan2(-dx, -dz);
-  if (g.goal) { const x = g.goal[0] - g.x, z = g.goal[1] - g.z, d = Math.hypot(x, z); if (d < .15) { g.goal = null; g.scared = false; g.wait = chance(.8, 4); } else { pace = g.scared || g.leaving ? 1.25 : d > 3 ? 1 : .7; look = Math.atan2(x, z); } }
+  if (g.through) {                                                     // in the doorway
+    const [ax, az] = g.through === 'out' ? map.door : map.den; if (Math.hypot(ax - g.x, az - g.z) < (g.through === 'out' ? .15 : .55)) { if (g.through === 'in') g.gone = true; g.through = null; g.next = null; } return [Math.atan2(ax - g.x, az - g.z), g.leaving ? 1.2 : .8];
+  }
+  if (g.leaving) { g.goal = map.door; g.wait = 0; if (Math.hypot(map.door[0] - g.x, map.door[1] - g.z) < .3) { g.through = 'in'; return [null, 0]; } }
+  else if (!g.scared && !g.act && (g.flee || (near < .95 * g.nerve && me.speed > .5 && me.hp > 0 && !stands(g)))) { const a = Math.atan2(dx, dz) + chance(-.7, .7), r = g.flee ? chance(4, 6) : chance(2.5, 4); g.goal = spot(me.x + Math.sin(a) * r, me.z + Math.cos(a) * r); g.scared = true; g.flee = 0; g.wait = 0; g.hunts = true; }
+  else if (!g.scared) {
+    if (!g.hunts && near < SEES && me.hp > 0) { g.hunts = true; g.goal = null; g.wait = 0; } else if (g.hunts && !g.sent && near > LOST) { g.hunts = false; g.goal = null; }
+    if (g.hunts && near > 4) { g.goal = [me.x, me.z]; g.coming = true; } else if (g.coming) { g.coming = false; g.goal = null; g.wait = 0; }
+    if (!g.goal && (g.wait -= dt) < 0) { const a = chance(0, 6.28), r = g.hunts ? chance(1.1, 2.6) : chance(.5, 4), [x, z] = g.hunts ? [me.x, me.z] : map.door; g.goal = spot(x + Math.sin(a) * r, z + Math.cos(a) * r); }
+  }
+  let pace = 0, look = g.hunts ? Math.atan2(-dx, -dz) : null;
+  if (g.goal) {
+    const d = Math.hypot(g.goal[0] - g.x, g.goal[1] - g.z); g.left = Math.min(g.left ?? 1e9, d + .05); g.slowly = d < g.left ? 0 : (g.slowly || 0) + dt; if (d < g.left) g.left = d;
+    if (!g.leaving && !g.coming && (d < .15 || g.slowly > 3)) { g.goal = null; g.scared = false; g.left = null; g.slowly = 0; g.wait = chance(.8, 4); }                // there, or it cannot be reached
+    else { const [x, z] = route(g, g.goal, dt); pace = g.scared || g.leaving ? 1.25 : d > 3 ? 1 : .7; look = Math.atan2(x - g.x, z - g.z); }
+  }
   else if (!g.act && Math.random() < dt * .35) act(g, 'jump');
   if (g.act === 'hurt' || isBlock(g)) { pace = 0; look = Math.atan2(-dx, -dz); }
-  for (const o of [me, ...mob]) { if (o === g || o.hp <= 0) continue; const x = g.x - o.x, z = g.z - o.z, d = Math.hypot(x, z) || .01; if (d < .62) { g.x += x / d * (.62 - d) * 6 * dt; g.z += z / d * (.62 - d) * 6 * dt; } }     // no standing in each other
+  for (const o of [me, ...mob]) { if (o === g || o.hp <= 0 || g.through) continue; const x = g.x - o.x, z = g.z - o.z, d = Math.hypot(x, z) || .01; if (d < .62) { g.x += x / d * (.62 - d) * 6 * dt; g.z += z / d * (.62 - d) * 6 * dt; } }     // no standing in each other
   return [look, pace];
 }
 const jump = () => { if (!me.act && hero) act(me, 'jump'); };
@@ -352,32 +378,62 @@ function advance(dt) {                                                 // the wh
   let face = play.free || play.back ? me.way : cam.way + Math.PI, go = face; if ((isSwing(me) || me.act === 'kick') && me.aim && me.aim.hp > 0 && !play.free) face += Math.max(-.6, Math.min(.6, reach(bearing(me.aim) - face)));       // she leans into the one you mean
                                                     // you look where the camera looks, unless Alt is down
   move(me, hero, hero.stride || tall, play.on && me.hp > 0 ? face : null, pace, dt, pace ? Math.atan2(x, y) + go - Math.PI : null, 20);
-  const r = Math.hypot(me.x, me.z); if (r > 5) { me.x *= 5 / r; me.z *= 5 / r; }                                   // stay in the clearing
   for (const g of mob) move(g, g.m, g.tall, ...think(g, dt), dt);
-  for (let i = mob.length; i--;) if (mob[i].leaving && Math.hypot(mob[i].x, mob[i].z) > EDGE) { if (shown_ === mob[i]) card(null); drop(mob[i]); mob.splice(i, 1); }
-  fight(dt);
-  cam.x = ease(cam.x, me.x, 10, dt); cam.z = ease(cam.z, me.z, 10, dt); cam.over = ease(cam.over, play.on && !play.free ? .85 : 0, 5, dt);
+  for (let i = mob.length; i--;) if (mob[i].gone) { if (shown_ === mob[i]) card(null); drop(mob[i]); mob.splice(i, 1); }
+  fight(dt); hovel(dt);
+  if (map) for (const o of [me, ...mob]) { if (!o.through && (o.x !== o.ox || o.z !== o.oz)) [o.x, o.z] = arena.walk(o.ox ?? o.x, o.oz ?? o.z, o.x, o.z, BODY); o.ox = o.x; o.oz = o.z; o.y = arena.ground(o.x, o.z); }       // whatever moved them, nobody goes through a wall
+  cam.y = ease(cam.y || 0, me.y || 0, 8, dt); cam.x = ease(cam.x, me.x, 10, dt); cam.z = ease(cam.z, me.z, 10, dt); cam.over = ease(cam.over, play.on && !play.free ? .85 : 0, 5, dt);
 }
 function draw() {
+  if (!map) return;
   const c = gl.canvas, s = Math.min(devicePixelRatio || 1, 2), W = Math.round(c.clientWidth * s), H = Math.round(c.clientHeight * s); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-  const open = !$('sheet').hidden || inMenu(), side = open && (inMenu() || innerWidth >= 800); gl.viewport(side ? -W * (inMenu() ? $('menu').offsetWidth / innerWidth / 2 : .23) : 0, open && !side ? H * .28 : 0, W, H); gl.clearColor(.80, .905, .965, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
-  const sx = Math.cos(cam.way) * cam.over, sz = -Math.sin(cam.way) * cam.over, grown = Math.max(1, tall), high = (inMenu() ? .5 : .56 + .2 * cam.over) * grown, to = [cam.x + sx, high, cam.z + sz], far = cam.far * Math.max(1, .8 / Math.sqrt(W / H)) * (inMenu() ? grown : Math.sqrt(grown)), eye = [cam.x + sx + Math.sin(cam.way) * Math.cos(cam.tip) * far, Math.max(.08, high + Math.sin(cam.tip) * far), cam.z + sz + Math.cos(cam.way) * Math.cos(cam.tip) * far], view = mul(lens(.72, W / H, .05, 90), look(eye, to));
-  gl.useProgram(ground.p); gl.uniformMatrix4fv(ground.at.view, false, view); gl.uniform3fv(ground.at.eye, eye); gl.bindVertexArray(floor); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  gl.useProgram(solid.p); gl.uniformMatrix4fv(solid.at.view, false, view); gl.uniform3fv(solid.at.eye, eye);
-  const all = (m, place, b, shade) => { gl.uniformMatrix4fv(solid.at.place, false, place); gl.uniform1i(solid.at.alive, b ? 1 : 0); gl.uniform1i(solid.at.shade, shade ? 1 : 0); if (b) gl.uniformMatrix4fv(solid.at.bones, false, b); for (const p of m.parts) { gl.uniform3fv(solid.at.tint, p.tint || WHITE); gl.uniform1f(solid.at.metal, p.metal); gl.uniform1f(solid.at.glow, p.glow); gl.bindVertexArray(p.vao); if (!b) gl.vertexAttribI4ui(3, 0, 0, 0, 0); gl.drawElements(gl.TRIANGLES, p.count, p.type, 0); } };
+  const wing = inMenu() ? $('menu') : $('arena').hidden ? null : $('arena'), open = !$('sheet').hidden || !!wing, side = open && (!!wing || innerWidth >= 800); gl.viewport(side ? -W * (wing ? wing.offsetWidth / innerWidth / 2 : .23) : 0, open && !side ? H * .28 : 0, W, H); gl.clearColor(.80, .905, .965, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+  const above = !$('arena').hidden, sx = Math.cos(cam.way) * cam.over, sz = -Math.sin(cam.way) * cam.over, grown = Math.max(1, tall), high = (cam.y || 0) + (inMenu() ? .5 : .56 + .2 * cam.over) * grown, from = [cam.x, high, cam.z], far = cam.far * Math.max(1, .8 / Math.sqrt(W / H)) * (inMenu() ? grown : Math.sqrt(grown)), far_ = above ? map.options.size * 4.6 * Math.max(1, 1.5 / Math.sqrt(W / H)) : far, tip = above ? .85 : cam.tip, to = above ? [0, 0, 0] : [cam.x + sx, high, cam.z + sz], want = [to[0] + Math.sin(cam.way) * Math.cos(tip) * far_, to[1] + Math.sin(tip) * far_, to[2] + Math.cos(cam.way) * Math.cos(tip) * far_];
+  const free_ = above ? 1 : A.clear(big, from, want), seen = free_ < 1 ? Math.max(.12, free_ - .06) : 1; cam.near = above ? 1 : seen < (cam.near) ? seen : ease(cam.near, seen, 5, 1 / 60);      // step in front of a wall, not into it
+  const eye = [0, 1, 2].map(i => from[i] + (want[i] - from[i]) * cam.near); if (above) eye.splice(0, 3, ...want); eye[1] = Math.max(eye[1], arena.ground(eye[0], eye[2]) + .1); const view = mul(lens(.72, W / H, above ? 1 : .05, above ? 400 : 120), look(eye, to)), haze = above ? .0005 : .026;
+  gl.useProgram(ground.p); gl.uniformMatrix4fv(ground.at.view, false, view); gl.uniform3fv(ground.at.eye, eye); gl.uniform1f(ground.at.haze, haze); gl.bindVertexArray(floor); gl.drawArrays(gl.TRIANGLES, 0, floor.n);
+  gl.useProgram(solid.p); gl.uniformMatrix4fv(solid.at.view, false, view); gl.uniform3fv(solid.at.eye, eye); gl.uniform1f(solid.at.haze, haze); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, floor.high); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(solid.at.high, 1); gl.uniform4fv(solid.at.field, floor.field); gl.vertexAttrib4f(5, 0, 0, 0, 0); gl.vertexAttrib3f(6, 1, 1, 1);
+  const all = (m, place, b, shade) => { gl.uniformMatrix4fv(solid.at.place, false, place); gl.uniform1i(solid.at.alive, b ? 1 : 0); gl.uniform1i(solid.at.shade, shade ? 1 : 0); if (b) gl.uniformMatrix4fv(solid.at.bones, false, b); for (const p of m.parts) { gl.uniform3fv(solid.at.tint, p.tint || WHITE); gl.uniform1f(solid.at.metal, p.metal); gl.uniform1f(solid.at.glow, p.glow); gl.bindVertexArray(p.vao); if (!b) gl.vertexAttribI4ui(3, 0, 0, 0, 0); if (m.many) gl.drawElementsInstanced(gl.TRIANGLES, p.count, p.type, 0, m.many); else gl.drawElements(gl.TRIANGLES, p.count, p.type, 0); } };
   const still = pose([0, 0, 0, 1], [0, 0, 0]), cast_ = [[hero, me], ...mob.map(g => [g.m, g])].map(([m, o]) => {
     const c = m.clips[o.act || 'jump'], t = Math.min(o.t, c.length), u = !o.act ? 0 : o.act === 'die' ? Math.min(1, o.t / .07) : Math.min(1, Math.min(t, c.length - t) / .08), run = Math.min(1, o.speed * 1.6), low = isSwing(o) || isBlock(o) ? u * (1 - run) : u;             // arms fight, legs keep walking
     return [m, place(o), bones(m, [['idle', o.idle, (1 - run) * (1 - u), (1 - run) * (1 - low)], ['run', o.run, run * (1 - o.fear) * (1 - u), run * (1 - o.fear) * (1 - low)], ['panic', o.run, run * o.fear * (1 - u), run * o.fear * (1 - low)], [o.act || 'jump', t, u, low]], o.turn)]; });
-  if (wood) all(wood, still, null); for (const c of cast_) all(...c);
+  for (const m of things) all(m, still, null); for (const c of cast_) all(...c);
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.STENCIL_TEST); gl.clear(gl.STENCIL_BUFFER_BIT); gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR); gl.depthMask(false);   // each spot of shadow once
-  if (wood) all(wood, still, null, true); for (const c of cast_) all(...c, true); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.STENCIL_TEST); gl.bindVertexArray(null);
-  { const [, p, b] = cast_[0]; sparkle(view, eye, put(p, put(b.subarray(144, 160), hero.tip))); tags(view, c.clientWidth, c.clientHeight); } if (!drawing) { drawing = true; document.body.dataset.ready = '1'; }
+  gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -2); for (const m of things) if (!m.small) all(m, still, null, true); for (const c of cast_) all(...c, true); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.STENCIL_TEST); gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindVertexArray(null);
+  { const [, p, b] = cast_[0]; sparkle(view, eye, put(p, put(b.subarray(144, 160), hero.tip))); if (above) $('tags').hidden = true; else tags(view, c.clientWidth, c.clientHeight); } if (!drawing) { drawing = true; document.body.dataset.ready = '1'; }
 }
-let floor;
+
+// ---- the arena: what arena.wasm says is where, turned into buffers
+let floor, arena, map = null, big = [], things = [], stock = {};
+const settings = () => { try { return A.tidy(JSON.parse(localStorage.getItem('arena'))); } catch { return A.tidy(); } };
+function build(options) {
+  map = arena.make(options); big = A.solids(map); const points = A.land(map), h = A.heights(map, arena.ground);
+  floor ||= Object.assign(gl.createVertexArray(), {b: gl.createBuffer(), high: gl.createTexture()}); gl.bindVertexArray(floor); gl.bindBuffer(gl.ARRAY_BUFFER, floor.b); gl.bufferData(gl.ARRAY_BUFFER, points, gl.STATIC_DRAW); floor.n = points.length / 5;
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 20, 12); gl.bindVertexArray(null);
+  gl.bindTexture(gl.TEXTURE_2D, floor.high); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, h.n, h.n, 0, gl.RED, gl.FLOAT, h.data); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); floor.field = [h.half, h.step, h.n, 0]; furnish();
+}
+function furnish() {                                                   // one model, many places
+  const where = A.stand(map, arena.ground); things = [];
+  for (const [name, m] of Object.entries(stock)) {
+    m.many = where[name].length / 7; m.small = ['tuft', 'flower', 'mushroom'].includes(name); if (!m.many) continue; m.at ||= gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, m.at); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(where[name]), gl.STATIC_DRAW);
+    for (const p of m.parts) { gl.bindVertexArray(p.vao); for (const [slot, n, from] of [[5, 4, 0], [6, 3, 16]]) { gl.enableVertexAttribArray(slot); gl.vertexAttribPointer(slot, n, gl.FLOAT, false, 28, from); gl.vertexAttribDivisor(slot, 1); } } gl.bindVertexArray(null); things.push(m);
+  }
+}
+function again(options) { const o = A.tidy(options); try { localStorage.setItem('arena', JSON.stringify(o)); } catch { /* private window: it lasts until you leave */ } wipe(); Object.assign(me, {x: 0, z: 0, y: 0, ox: 0, oz: 0, act: null, hold: false, speed: 0}); due = 4; build(o); panel(); }
+const RAILS = {size: ['Size', v => `${v} tiles, ${A.across(v)} m across`], hills: ['Hills', v => v ? `${Math.round(v * 100)} cm a step` : 'flat'], bare: ['Bare ground', v => Math.round(v * 100) + '%'], trees: ['Trees', v => Math.round(v * 100) + '%']};
+function panel() {
+  const o = map.options, e = $('arena'); if (!e.children.length) {
+    const h = document.createElement('h2'); h.textContent = 'Arena'; e.append(h); let wait = 0;
+    for (const k in RAILS) { const l = document.createElement('label'), t = document.createElement('span'), v = document.createElement('output'), i = document.createElement('input'), [low, high, by] = A.LIMITS[k]; t.textContent = RAILS[k][0]; Object.assign(i, {type: 'range', min: low, max: high, step: by, name: k}); l.append(t, v, i); e.append(l); i.oninput = () => { v.textContent = RAILS[k][1](+i.value); clearTimeout(wait); wait = setTimeout(() => again({...map.options, [k]: +i.value}), 90); }; }
+    const row = document.createElement('div'); row.className = 'foot'; for (const [t, f] of [['New layout', () => again({...map.options, seed: Math.floor(Math.random() * 1e9)})], ['Back to usual', () => again(A.USUAL)], ['Play here', () => arenaPanel(false)]]) { const b = document.createElement('button'); b.textContent = t; b.onclick = f; row.append(b); } row.lastChild.className = 'go'; e.append(row);
+  }
+  for (const i of e.querySelectorAll('input')) { i.value = o[i.name]; i.previousSibling.textContent = RAILS[i.name][1](o[i.name]); }
+}
+function arenaPanel(on) { if (on) { stop(); panel(); say('Drag to look round. The house is in the middle, the smoke is the goblin hovel.'); } else say('You start in the farmyard. The gate faces the hovel.'); $('arena').hidden = !on; document.body.classList.toggle('arena', on); }
 
 // ---- the cast, the code and the controls
 let cast = [], shown = 0;
-const FILES = [['Recipe', null, 'Every setting of this character. Change one and you get somebody else.'], ['Shapes', 'shapes.py', 'The building blocks: lumps, tubes, turned shapes and rings.'], ['Character', 'character.py', 'Turns a recipe into a figure, piece by piece.'], ['Movement', 'rig.py', 'The bones, and how they run, breathe and jump.'], ['People', 'people.py', 'Nine races, hair and clothes, all in loose pieces that share the same bones.']];
+const FILES = [['Recipe', null, 'Every setting of this character. Change one and you get somebody else.'], ['Shapes', 'shapes.py', 'The building blocks: lumps, tubes, turned shapes and rings.'], ['Character', 'character.py', 'Turns a recipe into a figure, piece by piece.'], ['Movement', 'rig.py', 'The bones, and how they run, breathe and jump.'], ['Places', 'places.py', 'The house, the hovel, the wall and everything else that stands in the arena.'], ['People', 'people.py', 'Nine races, hair and clothes, all in loose pieces that share the same bones.']];
 function pick(list, i) { [...list.children].forEach((b, j) => b.setAttribute('aria-selected', i === j)); }
 const inMenu = () => !$('menu').hidden, WHITE = [1, 1, 1], cupboard = new Map();
 let person = null, asked = 0;
@@ -402,13 +458,13 @@ const wipe = () => { for (const g of mob) drop(g); mob.length = 0; crowd2(); car
 const people = characterMenu($('menu'), {
   say,
   async show(p) {                                                       // null: nobody chosen yet
-    const n = ++asked; document.body.classList.add('menu'); $('strike').hidden = true; if (play.on) stop(); wipe(); Object.assign(me, {x: 0, z: 0, act: null, hold: false, speed: 0, turn: 0}); if (!person && !hero?.basis) { me.way = 0; cam.way = .35; cam.tip = .1; }
+    const n = ++asked; document.body.classList.add('menu'); $('strike').hidden = true; if (play.on) stop(); wipe(); Object.assign(me, {x: 0, z: 0, y: 0, ox: 0, oz: 0, act: null, hold: false, speed: 0, turn: 0}); if (!person && !hero?.basis) { me.way = 0; cam.way = .35; cam.tip = .1; }
     if (!p) { forget(hero); hero = null; person = null; blank(); say('Pick a place.'); return true; }
     try { const m = await dress(p); if (n !== asked) { forget(m); return false; } forget(hero); hero = m; person = p; me.stats = commonerStats(p); me.hp = me.stats.hp; me.close = Math.max(.42, Math.min(.76, .42 + (p.body.height - .8) * .7)); me.tall = tall = p.body.height / .95; say(p.name || 'A commoner. Drag to turn them round.'); return true; } catch (e) { say('Could not put this character together: ' + e.message); return false; }
   },
   dye(p) { if (hero?.basis) tinted(hero, p); },
   picture() { draw(); const c = gl.canvas, o = document.createElement('canvas'), h = c.height * .92, w = h * .8, mid = c.width * (1 - $('menu').offsetWidth / innerWidth) / 2; o.width = 96; o.height = 120; o.getContext('2d').drawImage(c, mid - w / 2, c.height * .04, w, h, 0, 0, 96, 120); return o.toDataURL('image/jpeg', .8); },
-  enter(p) { person = p; document.body.classList.remove('menu'); pick($('cast'), -1); me.stats = commonerStats(p); me.hp = me.stats.hp; me.air = FULL; me.act = null; cam.way = me.way + Math.PI; cam.tip = .36; say(`${p.name} enters the forest with bare hands. ${matchMedia('(pointer:coarse)').matches ? 'Stick to walk, drag to look.' : 'Click to play. G calls a goblin.'}`); },
+  enter(p) { person = p; document.body.classList.remove('menu'); pick($('cast'), -1); me.stats = commonerStats(p); me.hp = me.stats.hp; me.air = FULL; me.act = null; cam.way = me.way + Math.PI; cam.tip = .36; say(`${p.name} is in the farmyard, with bare hands. The goblins live where the smoke is. ${matchMedia('(pointer:coarse)').matches ? 'Stick to walk, drag to look.' : 'Click to play. G calls a goblin.'}`); },
   others() { $('menu').hidden = true; document.body.classList.remove('menu'); choose(Math.max(0, cast.findIndex(c => c.file === 'hooble'))); },
 });
 const blank = () => { gl.clearColor(.80, .905, .965, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); };
@@ -428,7 +484,7 @@ async function file(i) {
 }
 const tab = (list, name, f) => { const b = document.createElement('button'); b.textContent = name; b.setAttribute('role', 'tab'); b.onclick = f; list.append(b); };
 function sheet(on) { $('sheet').hidden = !on; $('code').setAttribute('aria-expanded', on); if (on) stop(); for (const e of [$('buttons'), $('more'), $('stick')]) e.style.display = on ? 'none' : ''; if (on) file(open); }
-$('code').onclick = () => sheet(true); $('close').onclick = () => sheet(false); $('jump').onclick = jump; $('spawn').onclick = spawn; 
+$('code').onclick = () => sheet(true); $('close').onclick = () => sheet(false); $('jump').onclick = jump; $('spawn').onclick = () => spawn(); $('land').onclick = () => arenaPanel($('arena').hidden); 
 // ---- playing: the mouse looks, and the way it last went is the side you swing from or guard
 const trail = {x: 0, y: 0, at: 0};
 function begin() { if (!play.on) { play.on = true; cam.tip = Math.max(cam.tip, .36); } }
@@ -447,7 +503,7 @@ function pad(b, start, change, end) {                                  // a tap 
 }
 pad($('swing'), swing, side, release); pad($('block'), guard, guard, () => guard(null));
 $('strike').onclick = strike; $('kick').onclick = kick; $('dodge').onclick = dodge; $('away').onclick = shoo;
-addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (inMenu() || e.target.id === 'text' || e.ctrlKey || e.metaKey) return; if (k === 'alt') { free(true); e.preventDefault(); } if (k === 'escape') { $('sheet').hidden ? stop() : sheet(false); } if (!e.repeat && k === 'g') spawn(); if (!e.repeat && k === 'e') strike(); if (!e.repeat && k === 'f') kick(); if (!e.repeat && k === 'shift') dodge(); if (k === ' ' && e.target.tagName !== 'BUTTON') { jump(); e.preventDefault(); } if (/^(arrow|[wasd]$)/.test(k)) { keys.add(k); e.preventDefault(); } });
+addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (inMenu() || e.target.id === 'text' || e.ctrlKey || e.metaKey) return; if (!$('arena').hidden) { if (k === 'escape') arenaPanel(false); return; } if (k === 'alt') { free(true); e.preventDefault(); } if (k === 'escape') { $('sheet').hidden ? stop() : sheet(false); } if (!e.repeat && k === 'g') spawn(); if (!e.repeat && k === 'e') strike(); if (!e.repeat && k === 'f') kick(); if (!e.repeat && k === 'shift') dodge(); if (k === ' ' && e.target.tagName !== 'BUTTON') { jump(); e.preventDefault(); } if (/^(arrow|[wasd]$)/.test(k)) { keys.add(k); e.preventDefault(); } });
 addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys.delete(k); if (k === 'alt') { free(false); e.preventDefault(); } }); addEventListener('blur', () => { keys.clear(); free(false); guard(null); release(); });
 { const s = $('stick'), knob = s.firstElementChild, move = e => { const r = s.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const l = Math.max(1, Math.hypot(x, y)); stick.x = x / l; stick.y = y / l; knob.style.transform = `translate(${stick.x * 34}px,${stick.y * 34}px)`; }, end = () => { stick.x = stick.y = 0; knob.style.transform = ''; };
   s.onpointerdown = e => { s.setPointerCapture(e.pointerId); move(e); }; s.onpointermove = e => { if (s.hasPointerCapture(e.pointerId)) move(e); }; s.onpointerup = s.onpointercancel = end; }
@@ -457,9 +513,9 @@ addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys.delete(k); 
   const refused = e => { if (held() || !play.on) return; if (e && e.name) play.refused = `${e.name}: ${e.message}`; else play.refused ||= 'refused'; say('The browser did not lock the mouse. Click once more.'); };
   const lock = () => { try { const p = c.requestPointerLock(); if (p) p.catch(refused); } catch (e) { refused(e); } };
   c.addEventListener('touchstart', e => e.preventDefault(), {passive: false}); c.oncontextmenu = e => e.preventDefault();
-  c.onmousedown = e => { e.preventDefault(); document.activeElement?.blur?.(); if (inMenu()) return; const fresh = !play.on; if (!held()) lock(); if (fresh) { begin(); return; } if (e.button === 0) swing(); if (e.button === 2) guard(play.side); };
+  c.onmousedown = e => { e.preventDefault(); document.activeElement?.blur?.(); if (inMenu() || !$('arena').hidden) return; const fresh = !play.on; if (!held()) lock(); if (fresh) { begin(); return; } if (e.button === 0) swing(); if (e.button === 2) guard(play.side); };
   addEventListener('mouseup', e => { if (e.button === 0) release(); if (e.button === 2) guard(null); });
-  addEventListener('mousemove', e => { if (inMenu() && e.buttons && e.target === c) turn(e.movementX, 0, .01); if (play.on && (held() || e.target === c)) turn(e.movementX, e.movementY); });
+  addEventListener('mousemove', e => { if ((inMenu() || !$('arena').hidden) && e.buttons && e.target === c) turn(e.movementX, 0, .01); if (play.on && (held() || e.target === c)) turn(e.movementX, e.movementY); });
   document.addEventListener('pointerlockchange', () => { if (held()) { had = true; play.refused = null; say('Mouse locked. Esc gives it back.'); } else if (had) { had = false; stop(); say('Click to play.'); } }); document.addEventListener('pointerlockerror', () => refused());
   c.onpointerdown = e => { if (e.pointerType === 'mouse') return; touch(); c.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; };
   c.onpointermove = e => { const a = down.get(e.pointerId); if (!a) return; if (down.size === 1) { turn(e.clientX - a[0], e.clientY - a[1], .007); } down.set(e.pointerId, [e.clientX, e.clientY]); if (down.size === 2) { const [p, q] = [...down.values()], d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (gap) zoom(gap / d); gap = d; } };
@@ -468,10 +524,11 @@ const touch = () => document.body.classList.add('touch'); if (matchMedia('(any-p
 $('sideways').onclick = async () => { try { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } catch { say('Turn your phone sideways.'); } };
 async function start() {
   if (!gl) return say('This browser cannot show 3D pictures (it needs WebGL 2).');
-  programs(); floor = gl.createVertexArray(); gl.bindVertexArray(floor); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
+  programs(); const code = await fetch(new URL('arena.wasm', base)); if (!code.ok) return say('The arena could not be loaded.'); arena = await A.rules(await code.arrayBuffer()); build(settings());
+  const placed = Promise.all(A.MODELS.map(async n => { const m = await load('places/' + n).catch(() => null); if (m) { stock[n] = m; furnish(); } }));
   const r = await fetch(new URL('models/index.json', base)); if (!r.ok) return say('No characters yet. Run: python -m code_characters');
   const all = await r.json(); cast = all.filter(c => !c.wild); wild = all.filter(c => c.recipe.kind === 'goblin'); cast.forEach((c, i) => tab($('cast'), c.recipe.name, () => choose(i))); FILES.forEach((f, i) => tab($('files'), f[0], () => file(i)));
-  const want = new URLSearchParams(location.search).get('character'), first = Math.max(0, cast.findIndex(c => c.file === (want || 'hooble'))); requestAnimationFrame(step); if (want) await choose(first); else people.open(); wood = await load('forest').catch(() => null);
+  const want = new URLSearchParams(location.search).get('character'), first = Math.max(0, cast.findIndex(c => c.file === (want || 'hooble'))); requestAnimationFrame(step); if (want) await choose(first); else people.open(); await placed;
 }
-window.viewer = {people, dress, person: () => person, kick, dodge, draw, hero: () => hero, advance, weapon, reach, swing, guard, turn, free, play, begin, stop, release, strike, card, effects, mark: () => mark, me, mob, spawn, shoo, cam, keys, stick, jump, choose, state: () => ({triangles: hero && hero.triangles, forest: !!wood})};
+window.viewer = {people, dress, person: () => person, kick, dodge, draw, hero: () => hero, advance, weapon, reach, swing, guard, turn, free, play, begin, stop, release, strike, card, effects, mark: () => mark, me, mob, spawn, shoo, cam, keys, stick, jump, choose, state: () => ({triangles: hero && hero.triangles, places: Object.keys(stock).length}), map: () => map, again, arena: () => arena, arenaPanel, settings};
 start().catch(e => say('Something went wrong: ' + e.message));

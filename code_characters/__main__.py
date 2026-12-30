@@ -7,13 +7,12 @@ from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
-from . import build, glb, names, people, recipe, rig
-from .scenery import forest
+from . import build, glb, names, people, places, recipe, rig
 from .stats import stats
 
 p = argparse.ArgumentParser(description="Build characters into .glb files")
 p.add_argument("names", nargs="*", help="recipes to build (default: all of them)")
-p.add_argument("--goblins", type=int, default=12, metavar="N", help="how many random goblins to build for the forest")
+p.add_argument("--goblins", type=int, default=12, metavar="N", help="how many random goblins to build for the hovel")
 p.add_argument("--detail", type=float, default=.35, help="1 = close-up, 0.35 = game")
 p.add_argument("--jobs", type=int, default=1, help="how many to build at the same time")
 p.add_argument("--out", default="viewer/models")
@@ -48,7 +47,9 @@ def main(a):
         for done in pool.map(one, jobs):
             told(*done)
     if not a.names:
-        told("forest", glb.write(forest(), os.path.join(a.out, "forest.glb"), None))
+        os.makedirs(os.path.join(a.out, "places"), exist_ok=True)
+        for n in places.PLACES:
+            told("places/" + n, glb.write(places.make(n), os.path.join(a.out, "places", n + ".glb"), None))
         with open(os.path.join(a.out, "index.json"), "w") as f:
             json.dump([dict(file=n, recipe=r, stats=stats(r), **(dict(wild=True) if n in wild else {})) for n, r in todo.items()], f)
         os.makedirs(os.path.join(a.out, "people"), exist_ok=True)
@@ -59,7 +60,7 @@ def main(a):
             json.dump(people.listing(), f)
         code = os.path.join(os.path.dirname(os.path.abspath(a.out)), "code")                     # the viewer shows the code beside the model
         os.makedirs(code, exist_ok=True)
-        for f in ("shapes.py", "character.py", "goblin.py", "rig.py", "people.py"):
+        for f in ("shapes.py", "character.py", "goblin.py", "rig.py", "people.py", "places.py"):
             shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), f), code)
 
 
