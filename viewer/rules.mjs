@@ -20,6 +20,11 @@ export function touches(a, b, {x, z, tall}, thick = .09) {
 export const facing = {R: 'L', L: 'R', H: 'H'};
 export const guarded = (guard, from, turned) => guard === facing[from] && Math.abs(turned) < 1.3;
 
+/** The side the mouse went last, from its latest movement. Too little, or downwards, changes nothing. */
+export const stored = (last, x, y, least = 12) => Math.hypot(x, y) < least ? last : -y > Math.abs(x) ? 'H' : Math.abs(x) < y ? last : x < 0 ? 'L' : 'R';
+/** How near an attacker must be, in metres, before you can tell the side: further for the perceptive. */
+export const sight = wisdom => Math.max(.8, 1.4 + .4 * Math.floor((wisdom - 10) / 2));
+
 /** One attack roll. With advantage: two d20, the higher counts. 20 is always clean and doubles the dice, 1 never is. Touching always costs at least 1. */
 export function attack(by, target, {advantage = false, force = 1} = {}, roll = die) {
   const d20 = advantage ? [roll(20), roll(20)] : [roll(20)], best = Math.max(...d20), total = best + by.hit;
@@ -33,5 +38,5 @@ export const force = (held, timing, closing) => (1 + .5 * held) * (.6 + .4 * tim
 const signed = n => (n < 0 ? '−' : '+') + ' ' + Math.abs(n);
 export const words = (r, by, target) => `${r.d20.length > 1 ? `True Strike: ${r.d20.join(' and ')}, so ` : ''}${r.best} ${signed(by.hit)} = ${r.total} against armour ${target.ac}: ${r.crit ? 'critical hit' : r.clean ? 'clean hit' : 'glancing'}, ${r.damage} damage.`;
 export const mod = n => { const m = Math.floor((n - 10) / 2); return (m < 0 ? '−' : '+') + Math.abs(m); };
-const SHOUTS = {clean: ['Bonk!', 'Whack!', 'Smack!', 'Thwack!', 'Pow!', 'Biff!', 'Whomp!'], metal: ['Clang!', 'Bong!', 'Clonk!'], crit: ['KA-BONK!', 'KRAKK!', 'WHAMMO!'], glancing: ['Bip!', 'Tap!', 'Plink!'], blocked: ['Clack!', 'Thunk!', 'Tok!'], miss: ['Whiff!', 'Swish!', 'Whoosh!']};
+const SHOUTS = {clean: ['Bonk!', 'Whack!', 'Smack!', 'Thwack!', 'Pow!', 'Biff!', 'Whomp!'], metal: ['Clang!', 'Bong!', 'Clonk!'], crit: ['KA-BONK!', 'KRAKK!', 'WHAMMO!'], glancing: ['Bip!', 'Tap!', 'Plink!'], ouch: ['Ouch!', 'Oof!', 'Yowch!'], blocked: ['Clack!', 'Thunk!', 'Tok!'], miss: ['Whiff!', 'Swish!', 'Whoosh!']};
 export const shout = (kind, roll = die) => SHOUTS[kind][roll(SHOUTS[kind].length) - 1];

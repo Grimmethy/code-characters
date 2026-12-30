@@ -24,4 +24,7 @@ test('a guard works on its own side, and only when facing the blow', () => {
 test('the weapon touches what it passes through, and nothing else', () => {
   const g = {x: 1, z: 0, tall: .8}; assert.ok(R.touches([.3, .5, 0], [.8, .5, 0], g)); assert.ok(!R.touches([.1, .5, 0], [.6, .5, 0], g));       // out of reach
   assert.ok(R.touches([1, .5, -.6], [1, .5, .6], g)); assert.ok(!R.touches([1, 1.5, -.6], [1, 1.5, .6], g)); assert.ok(!R.touches([.3, .5, .8], [1, .5, .8], g)); });   // over the head, past the side
-test('there is a word for every outcome', () => { for (const k of ['clean', 'metal', 'crit', 'glancing', 'blocked', 'miss']) assert.match(R.shout(k), /!$/); });
+test('there is a word for every outcome', () => { for (const k of ['clean', 'metal', 'crit', 'glancing', 'blocked', 'ouch', 'miss']) assert.match(R.shout(k), /!$/); });
+test('the last way the mouse went is the side; small or downward movements change nothing', () => {
+  assert.equal(R.stored('H', 30, 5), 'R'); assert.equal(R.stored('H', -30, 5), 'L'); assert.equal(R.stored('L', 5, -30), 'H'); assert.equal(R.stored('L', 5, 30), 'L'); assert.equal(R.stored('L', 6, 0), 'L'); });
+test('the perceptive see an attack coming from further away', () => { near(R.sight(10), 1.4); near(R.sight(16), 2.6); near(R.sight(8), 1); near(R.sight(1), .8); });

@@ -15,7 +15,7 @@ python -m code_characters                      # builds every character
 python -m http.server 8000 -d viewer           # then open http://localhost:8000
 ```
 
-In the viewer you can pick a character, run around and jump, look from every side, and read the code that made it. On a computer: arrow keys and space. On a phone: the stick and the buttons.
+In the viewer you can pick a character, run around and jump, look from every side, and read the code that made it. On a computer, click the scene to play. On a phone, hold it sideways and use the stick and the buttons.
 
 ## Make your own
 
@@ -47,13 +47,28 @@ To add a part, write one function in [`goblin.py`](code_characters/goblin.py) wi
 
 ![Hooble meets goblins](docs/fight.jpg)
 
-- **Swing** from the right (F), the left (Q) or overhead (R). On a phone, flick the Swing button right, left or up. Hold it for a heavy swing: slower, but up to one and a half times the damage.
+| | Computer | Phone, held sideways |
+|---|---|---|
+| Look, and turn | move the mouse | drag the picture |
+| Walk | W A S D or the arrow keys | the stick |
+| Swing | left button, hold for a heavy one | Swing, hold for a heavy one |
+| Guard | hold the right button | hold Block |
+| Choose the side | the way the mouse last went: right, left or up | the way you last dragged, or flick the button |
+| Look around without turning | hold Alt | |
+| Jump, True Strike, call a goblin | space, E, G | the buttons |
+
+Esc gives the mouse back. You always face where the camera looks, so keep your attacker in view: a guard does nothing behind your back.
+
 - The swing decides whether you touch the goblin: the page follows the mace along its real path. The dice decide whether the blow is clean or glancing. A touch always costs at least 1 hit point.
-- **Goblins block.** They see the swing coming and put up a guard on the left, the right or above. The right guard stops any swing, heavy ones too, so try another side.
+- **Goblins block.** They see the swing coming and put up a guard on the left, the right or above. The matching guard stops any swing, heavy ones too, so try another side.
 - Timing and movement count. Running in hits harder, backing away hits softer.
 - A banner flies out with the result: Bonk!, Clang! for a metal hat, Tap! for a glancing blow, Clack! for a block, Whiff! for a miss.
 - **True Strike** (E) marks the nearest goblin within 30 feet. Your next swing at that goblin rolls two dice and keeps the better one.
-- Goblins flinch, run off waving their arms, and drop when their hit points are gone. They do not hit back yet.
+- Goblins flinch, run off waving their arms, and drop when their hit points are gone. They also attack: weapon up, run in, strike.
+- **A red mark shows the side** a goblin's blow is coming from. Guard that side to stop it. The more perceptive your character is (Wisdom), the sooner you see the mark. At 0 hit points you fall over, and get up again after a moment.
+
+![A goblin attacks, the red mark shows the side, and Hooble guards it](docs/guard.jpg)
+
 - Click a goblin's name to see its scores.
 
 ![Hooble winds up from the right while Grubb guards with his fork](docs/block.jpg)
