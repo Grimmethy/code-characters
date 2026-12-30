@@ -1,16 +1,37 @@
-// The dice, by the fifth-edition rules (SRD 5.1). `die(n)` gives 1..n; tests hand in their own.
+// The rules of a blow. The swing decides whether it touches; the d20 (fifth-edition rules, SRD 5.1) decides whether it lands clean.
+// `die(n)` gives 1..n; tests hand in their own.
 export const die = n => 1 + Math.floor(Math.random() * n);
 export const ROUND = 6;                                                // seconds
+export const WIND = .26, HIT = .46, OVER = .66;                        // moments in a swing: wound up, square on, spent
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-/** One attack roll. With advantage: two d20, the higher counts. 20 always hits and doubles the dice, 1 always misses. */
-export function attack(by, target, advantage = false, roll = die) {
-  const d20 = advantage ? [roll(20), roll(20)] : [roll(20)], best = Math.max(...d20), total = best + by.hit;
-  const crit = best === 20, hit = crit || (best !== 1 && total >= target.ac);
-  let damage = 0; if (hit) { damage = by.bonus; for (let i = crit ? 2 : 1; i--;) damage += roll(by.sides); damage = Math.max(0, damage); }
-  return {d20, best, total, crit, hit, damage};
+/** How well the blow is timed: 1 when it meets the target square on, 0 while winding up and once it is spent. */
+export const sweet = u => u <= WIND || u >= OVER ? 0 : u < HIT ? (u - WIND) / (HIT - WIND) : (OVER - u) / (OVER - HIT);
+/** How long the swing was held back, as 0 (quick) to 1 (everything you have). */
+export const power = held => clamp((held - .2) / .7, 0, 1);
+/** Running at each other makes a blow count for more, backing away for less. In metres a second. */
+export const speed = closing => 1 + .5 * clamp(closing / 1.5, -1, 1);
+/** Does the weapon (from `a` to `b`) touch someone standing at x, z? */
+export function touches(a, b, {x, z, tall}, thick = .09) {
+  for (let i = 0; i <= 8; i++) { const f = i / 8, p = a.map((v, j) => v + (b[j] - v) * f); if (Math.hypot(p[0] - x, p[2] - z, Math.max(0, p[1] - tall * 1.05, .08 - p[1])) < .28 * tall + thick) return true; }
+  return false;
 }
-const signed = n => (n < 0 ? '−' : '+') + Math.abs(n);
-export const words = (r, by, target) => `${r.d20.length > 1 ? `True Strike: ${r.d20.join(' and ')}, so ` : ''}${r.best} ${signed(by.hit)} = ${r.total} against armour ${target.ac}: ${r.crit ? `critical hit, ${r.damage} damage!` : r.hit ? `hit, ${r.damage} damage.` : 'miss.'}`;
-export const mod = n => signed(Math.floor((n - 10) / 2));
-const HITS = ['Bonk!', 'Whack!', 'Smack!', 'Thwack!', 'Pow!', 'Biff!', 'Whomp!'], METAL = ['Clang!', 'Bong!', 'Clonk!'], MISS = ['Whiff!', 'Swish!', 'Whoosh!'], CRIT = ['KA-BONK!', 'KRAKK!', 'WHAMMO!'];
-export const shout = (r, target, roll = die) => { const l = !r.hit ? MISS : r.crit ? CRIT : target.metal ? METAL : HITS; return l[roll(l.length) - 1]; };
+/** A guard on the right side stops any swing, however strong. A swing from my right comes in on your left. `turned`: how far (radians) you look away from me. */
+export const facing = {R: 'L', L: 'R', H: 'H'};
+export const guarded = (guard, from, turned) => guard === facing[from] && Math.abs(turned) < 1.3;
+
+/** One attack roll. With advantage: two d20, the higher counts. 20 is always clean and doubles the dice, 1 never is. Touching always costs at least 1. */
+export function attack(by, target, {advantage = false, force = 1} = {}, roll = die) {
+  const d20 = advantage ? [roll(20), roll(20)] : [roll(20)], best = Math.max(...d20), total = best + by.hit;
+  const crit = best === 20, clean = crit || (best !== 1 && total >= target.ac);
+  let damage = 1; if (clean) { damage = by.bonus; for (let i = crit ? 2 : 1; i--;) damage += roll(by.sides); damage = Math.max(1, Math.round(damage * force)); }
+  return {d20, best, total, crit, clean, damage};
+}
+/** What everything about the swing adds up to: held back, well timed, running in. */
+export const force = (held, timing, closing) => (1 + .5 * held) * (.6 + .4 * timing) * speed(closing);
+
+const signed = n => (n < 0 ? '−' : '+') + ' ' + Math.abs(n);
+export const words = (r, by, target) => `${r.d20.length > 1 ? `True Strike: ${r.d20.join(' and ')}, so ` : ''}${r.best} ${signed(by.hit)} = ${r.total} against armour ${target.ac}: ${r.crit ? 'critical hit' : r.clean ? 'clean hit' : 'glancing'}, ${r.damage} damage.`;
+export const mod = n => { const m = Math.floor((n - 10) / 2); return (m < 0 ? '−' : '+') + Math.abs(m); };
+const SHOUTS = {clean: ['Bonk!', 'Whack!', 'Smack!', 'Thwack!', 'Pow!', 'Biff!', 'Whomp!'], metal: ['Clang!', 'Bong!', 'Clonk!'], crit: ['KA-BONK!', 'KRAKK!', 'WHAMMO!'], glancing: ['Bip!', 'Tap!', 'Plink!'], blocked: ['Clack!', 'Thunk!', 'Tok!'], miss: ['Whiff!', 'Swish!', 'Whoosh!']};
+export const shout = (kind, roll = die) => SHOUTS[kind][roll(SHOUTS[kind].length) - 1];

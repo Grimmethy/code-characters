@@ -1,16 +1,27 @@
-import test from 'node:test'; import assert from 'node:assert/strict'; import {attack, shout, words} from '../viewer/rules.mjs';
-const dice = (...l) => () => l.shift(), me = {hit: 4, bonus: 2, sides: 6}, goblin = {ac: 15};
-test('a roll that reaches the armour class hits, one below misses', () => {
-  assert.deepEqual(attack(me, goblin, false, dice(11, 3)), {d20: [11], best: 11, total: 15, crit: false, hit: true, damage: 5});
-  assert.equal(attack(me, goblin, false, dice(10)).hit, false); });
+import test from 'node:test'; import assert from 'node:assert/strict'; import * as R from '../viewer/rules.mjs';
+const dice = (...l) => () => l.shift(), me = {hit: 4, bonus: 2, sides: 6}, goblin = {ac: 15}, near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ${b}`);
+test('reaching the armour class is a clean hit, one below is glancing and still costs 1', () => {
+  assert.deepEqual(R.attack(me, goblin, {}, dice(11, 3)), {d20: [11], best: 11, total: 15, crit: false, clean: true, damage: 5});
+  const r = R.attack(me, goblin, {}, dice(10)); assert.deepEqual([r.clean, r.damage], [false, 1]); assert.match(R.words(r, me, goblin), /10 \+ 4 = 14 .* glancing, 1 damage/); });
 test('advantage takes the higher of two dice', () => {
-  const r = attack(me, goblin, true, dice(3, 16, 1)); assert.deepEqual([r.best, r.hit, r.damage], [16, true, 3]);
-  assert.equal(attack(me, goblin, true, dice(16, 3, 1)).best, 16); assert.match(words(r, me, goblin), /True Strike: 3 and 16, so 16/); });
-test('20 always hits with double dice, 1 always misses', () => {
-  const r = attack(me, {ac: 99}, false, dice(20, 6, 5)); assert.deepEqual([r.crit, r.hit, r.damage], [true, true, 13]);
-  assert.equal(attack({...me, hit: 30}, goblin, false, dice(1)).hit, false); });
-test('advantage really hits more often', () => {
-  let a = 0, b = 0; for (let i = 0; i < 20000; i++) { a += attack(me, goblin).hit; b += attack(me, goblin, true).hit; }
+  const r = R.attack(me, goblin, {advantage: true}, dice(3, 16, 1)); assert.deepEqual([r.best, r.clean, r.damage], [16, true, 3]);
+  assert.equal(R.attack(me, goblin, {advantage: true}, dice(16, 3, 1)).best, 16); assert.match(R.words(r, me, goblin), /True Strike: 3 and 16, so 16/); });
+test('20 is always clean with double dice, 1 never is', () => {
+  const r = R.attack(me, {ac: 99}, {}, dice(20, 6, 5)); assert.deepEqual([r.crit, r.clean, r.damage], [true, true, 13]);
+  assert.equal(R.attack({...me, hit: 30}, goblin, {}, dice(1)).clean, false); });
+test('advantage really lands clean more often', () => {
+  let a = 0, b = 0; for (let i = 0; i < 20000; i++) { a += R.attack(me, goblin).clean; b += R.attack(me, goblin, {advantage: true}).clean; }
   assert.ok(Math.abs(a / 20000 - .5) < .02 && Math.abs(b / 20000 - .75) < .02, `${a} ${b}`); });
-test('damage never heals', () => assert.equal(attack({hit: 4, bonus: -2, sides: 4}, goblin, false, dice(19, 1)).damage, 0));
-test('the word fits the blow', () => { assert.match(shout({hit: false}, {}), /Whiff|Swish|Whoosh/); assert.match(shout({hit: true}, {metal: true}), /Clang|Bong|Clonk/); });
+test('every touch costs at least 1, however weak', () => { for (const d of [1, 2, 19]) assert.equal(R.attack({hit: 4, bonus: -3, sides: 4}, goblin, {force: .3}, dice(d, 1)).damage, 1); });
+test('force multiplies a clean hit only', () => { assert.equal(R.attack(me, goblin, {force: 2}, dice(12, 4)).damage, 12); assert.equal(R.attack(me, goblin, {force: 2}, dice(2)).damage, 1); });
+test('holding back, timing and running in add force; backing off takes it away', () => {
+  assert.equal(R.power(.1), 0); assert.equal(R.power(5), 1); near(R.sweet(R.HIT), 1); assert.equal(R.sweet(R.WIND), 0); assert.equal(R.sweet(R.OVER), 0); near(R.sweet(.36), .5);
+  near(R.force(0, 1, 0), 1); near(R.force(1, 1, 0), 1.5); near(R.force(0, 0, 0), .6); near(R.speed(1.5), 1.5); near(R.speed(9), 1.5); near(R.speed(-9), .5); });
+test('a guard works on its own side, and only when facing the blow', () => {
+  assert.ok(R.guarded('L', 'R', 0) && R.guarded('R', 'L', 1) && R.guarded('H', 'H', -1));
+  for (const [g, f, t] of [['R', 'R', 0], ['L', 'L', 0], ['H', 'R', 0], ['L', 'H', 0], ['L', 'R', 2], ['L', 'R', -2], [undefined, 'R', 0]]) assert.ok(!R.guarded(g, f, t), `${g} ${f} ${t}`);
+});
+test('the weapon touches what it passes through, and nothing else', () => {
+  const g = {x: 1, z: 0, tall: .8}; assert.ok(R.touches([.3, .5, 0], [.8, .5, 0], g)); assert.ok(!R.touches([.1, .5, 0], [.6, .5, 0], g));       // out of reach
+  assert.ok(R.touches([1, .5, -.6], [1, .5, .6], g)); assert.ok(!R.touches([1, 1.5, -.6], [1, 1.5, .6], g)); assert.ok(!R.touches([.3, .5, .8], [1, .5, .8], g)); });   // over the head, past the side
+test('there is a word for every outcome', () => { for (const k of ['clean', 'metal', 'crit', 'glancing', 'blocked', 'miss']) assert.match(R.shout(k), /!$/); });

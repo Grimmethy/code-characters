@@ -66,7 +66,7 @@ class Files(unittest.TestCase):
         size = struct.unpack("<I", raw[12:16])[0]
         doc, body = json.loads(raw[20:20 + size]), raw[28 + size:]
         self.assertEqual((magic, version, total), (b"glTF", 2, len(raw)))
-        self.assertEqual([a["name"] for a in doc["animations"]], ["idle", "run", "jump", "attack", "cast", "hurt", "die", "panic"])
+        self.assertEqual([a["name"] for a in doc["animations"]], ["idle", "run", "jump", "attack", "attackL", "attackH", "blockR", "blockL", "blockH", "cast", "hurt", "die", "panic"])
         self.assertEqual(len(doc["skins"][0]["joints"]), len(rig.NAMES))
         run, k = doc["animations"][1], 5
 

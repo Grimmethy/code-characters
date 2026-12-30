@@ -210,12 +210,25 @@ def follow(R, hair=0., hat=0., lantern=0.):
 HIT = .46                                            # the moment in the swing at which it lands
 
 
-def attack(u, way=GNOME):
-    """Wind up over the right shoulder, sweep across the front, recover."""
-    #                   twist  lean  step
-    twist, lean, step = through(u, [(0, 0, 0, 0), (.26, -34, -5, .3), (HIT, 22, 13, 1), (.6, 40, 11, 1), (1, 0, 0, 0)])
-    hand = through(u, [(0, *REST["handR"]), (.26, -7.6, 3.4, 29.5), (.38, -8.8, -5.5, 28), (HIT, -3.6, -9.6, 23.5), (.6, 3.2, -7.8, 18.5), (1, *REST["handR"])])
-    hold = through(u, [(0, *STAFF), (.26, -.35, .95, .45), (.38, -.7, -.35, .75), (HIT, 0, -1, .12), (.6, .95, -.5, -.3), (.8, .3, -.8, .5), (1, *STAFF)])
+#            moment, twist, lean, step        the hand                                    where the weapon points
+SWINGS = dict(
+    right=([(0, 0, 0, 0), (.26, -34, -5, .3), (HIT, 22, 13, 1), (.6, 40, 11, 1), (1, 0, 0, 0)],
+           [(.26, -7.6, 3.4, 29.5), (.38, -8.8, -5.5, 28), (HIT, -3.6, -9.6, 23.5), (.6, 3.2, -7.8, 18.5)],
+           [(.26, -.35, .95, .45), (.38, -.7, -.35, .75), (HIT, 0, -1, .12), (.6, .95, -.5, -.3), (.8, .3, -.8, .5)]),
+    left=([(0, 0, 0, 0), (.26, 42, -4, .3), (HIT, -14, 13, 1), (.6, -36, 11, 1), (1, 0, 0, 0)],
+          [(.26, 3.2, -7.6, 27.5), (.38, 1.4, -9.4, 26), (HIT, -4.4, -9.4, 23), (.6, -10.6, -4.6, 19.5)],
+          [(.26, .8, .3, .75), (.38, .85, -.5, .35), (HIT, .05, -1, .1), (.6, -.95, -.4, -.2), (.8, -.6, -.6, .6)]),
+    high=([(0, 0, 0, 0), (.26, -12, -12, .3), (HIT, 6, 15, 1), (.6, 9, 24, 1), (1, 0, 0, 0)],
+          [(.26, -6.2, .4, 32.4), (.38, -5.2, -5.4, 32), (HIT, -3.6, -9.8, 25), (.6, -3, -8.6, 17.6)],
+          [(.26, .1, .9, .5), (.38, .1, -.15, 1), (HIT, .08, -1, .22), (.6, .05, -.85, -.5), (.8, -.1, -.8, .5)]))
+
+
+def attack(u, way=GNOME, side="right"):
+    """Wind up, sweep through, recover. Holding the swing at .26 makes it a heavy one."""
+    body, hands, holds = SWINGS[side]
+    twist, lean, step = through(u, body)
+    hand = through(u, [(0, *REST["handR"]), *hands, (1, *REST["handR"])])
+    hold = through(u, [(0, *STAFF), *holds, (1, *STAFF)])
     R, M = {}, {"hips": np.array([0, -1.4 * step, -.3 - 1.5 * step - way.crouch])}
     R["hips"] = turn(2 * step, 0, twist * .3)
     R["chest"] = turn(lean + way.lean, way.slump, twist)
@@ -225,6 +238,26 @@ def attack(u, way=GNOME):
     leg(R, M["hips"], "L", (.2 - 3.4 * step, ANKLE), 0)
     arm(R, "R", hand, hold, (-.8, .7, -.3))
     arm(R, "L", REST["handL"] + np.array([3.4, 1.5, 1.0]) * step, FIST, (.8, .8, -.4))
+    return R, M
+
+
+#             twist, the hand, where the weapon points: across the way the blow comes
+GUARDS = dict(right=(-22, (-9.6, -7.2, 24), (-.25, -.25, 1)), left=(24, (1.8, -9.2, 24.5), (.3, -.25, 1)), high=(4, (-6.6, -6.6, 31.5), (1, -.25, .12)))
+
+
+def block(u, way=GNOME, side="right"):
+    """The weapon comes up between you and the blow, and stays there from .1 to .8."""
+    up = ease(0, .1, u) - ease(.8, 1, u)
+    twist, hand, hold = GUARDS[side]
+    R, M = {}, {"hips": np.array([0, .5 * up, -.12 - way.crouch - 1.3 * up])}
+    R["hips"] = turn(0, 0, twist * .3 * up)
+    R["chest"] = turn(way.lean - 5 * up, way.slump, twist * up)
+    R["head"] = turn(5 * up, -way.tilt, -twist * .5 * up)
+    follow(R, -4 * up, 3 * up, 5 * up)
+    leg(R, M["hips"], "R", (.2 + 2.4 * up, ANKLE), 0)
+    leg(R, M["hips"], "L", (.2 - 2.0 * up, ANKLE), 0)
+    arm(R, "R", REST["handR"] + (np.array(hand) - REST["handR"]) * up, STAFF * (1 - up) + norm(np.array(hold, float)) * up, (-1, .5, -.5))
+    arm(R, "L", REST["handL"] + np.array([1.5, -1.5, 3.5]) * up, FIST, (1, .5, -.6))
     return R, M
 
 
@@ -297,7 +330,9 @@ def panic(u, way=GNOME):
     return R, M
 
 
-CLIPS = {"idle": (idle, 2.6, 26), "run": (run, .66, 16), "jump": (jump, .75, 24), "attack": (attack, .62, 26), "cast": (cast, 1., 24),
+CLIPS = {"idle": (idle, 2.6, 26), "run": (run, .66, 16), "jump": (jump, .75, 24), "attack": (attack, .62, 26), "attackL": (partial(attack, side="left"), .62, 26),
+         "attackH": (partial(attack, side="high"), .62, 26), "blockR": (block, 1.1, 22), "blockL": (partial(block, side="left"), 1.1, 22),
+         "blockH": (partial(block, side="high"), 1.1, 22), "cast": (cast, 1., 24),
          "hurt": (hurt, .4, 12), "die": (die, 1.7, 44), "panic": (panic, .66, 16)}      # movement, seconds, drawings
 
 

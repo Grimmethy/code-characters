@@ -47,16 +47,22 @@ To add a part, write one function in [`goblin.py`](code_characters/goblin.py) wi
 
 ![Hooble meets goblins](docs/fight.jpg)
 
-- **Swing** (F) attacks the goblin in front of you. A banner flies out with the result: Bonk!, Whack!, Clang! for a metal hat, Whiff! for a miss.
+- **Swing** from the right (F), the left (Q) or overhead (R). On a phone, flick the Swing button right, left or up. Hold it for a heavy swing: slower, but up to one and a half times the damage.
+- The swing decides whether you touch the goblin: the page follows the mace along its real path. The dice decide whether the blow is clean or glancing. A touch always costs at least 1 hit point.
+- **Goblins block.** They see the swing coming and put up a guard on the left, the right or above. The right guard stops any swing, heavy ones too, so try another side.
+- Timing and movement count. Running in hits harder, backing away hits softer.
+- A banner flies out with the result: Bonk!, Clang! for a metal hat, Tap! for a glancing blow, Clack! for a block, Whiff! for a miss.
 - **True Strike** (E) marks the nearest goblin within 30 feet. Your next swing at that goblin rolls two dice and keeps the better one.
 - Goblins flinch, run off waving their arms, and drop when their hit points are gone. They do not hit back yet.
 - Click a goblin's name to see its scores.
 
-The dice follow the open fifth-edition rules: d20 plus bonus against armour class, 20 always hits and doubles the damage dice, 1 always misses. The page shows every roll. Goblins start from the book's goblin and their parts change the numbers: a barrel body is stronger, a pot on the head is one point of armour. See [`stats.py`](code_characters/stats.py) and [`rules.mjs`](viewer/rules.mjs).
+![Hooble winds up from the right while Grubb guards with his fork](docs/block.jpg)
+
+The dice follow the open fifth-edition rules: d20 plus bonus against armour class, 20 is always clean and doubles the damage dice, 1 is always glancing. The page shows every roll. Goblins start from the book's goblin and their parts change the numbers: a barrel body is stronger, a pot on the head is one point of armour. See [`stats.py`](code_characters/stats.py) and [`rules.mjs`](viewer/rules.mjs).
 
 ## Use it in a game
 
-Each character is one `.glb` file with a skeleton of 19 bones and eight movements: `idle`, `run`, `jump`, `attack`, `cast`, `hurt`, `die` and `panic`. The format is glTF 2.0, which Godot, Blender and most engines read. The feet do not slide when the character moves 1.03 m for each second of `run` (times its `tall` setting).
+Each character is one `.glb` file with a skeleton of 19 bones and thirteen movements: `idle`, `run`, `jump`, `attack`, `attackL`, `attackH`, `blockR`, `blockL`, `blockH`, `cast`, `hurt`, `die` and `panic`. The format is glTF 2.0, which Godot, Blender and most engines read. The feet do not slide when the character moves 1.03 m for each second of `run` (times its `tall` setting).
 
 So far it has only been tested in the viewer here, not yet inside an engine.
 
