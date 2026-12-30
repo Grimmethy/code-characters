@@ -3,6 +3,7 @@ import {attack, shout, words, mod, sweet, power, force, touches, guarded, facing
 import {shape, pieces, dye, stats as commonerStats} from './people.mjs';
 import {menu as characterMenu} from './select.js';
 import * as A from './arena.mjs';
+import {pack, unpack} from './carry.mjs';
 const $ = id => document.getElementById(id), base = new URL('.', import.meta.url);
 const gl = $('view').getContext('webgl2', {antialias: true, stencil: true, alpha: false});
 const say = t => { $('note').textContent = t; };
@@ -522,13 +523,19 @@ addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys.delete(k); 
   c.onpointerup = c.onpointercancel = e => { down.delete(e.pointerId); gap = 0; }; const zoom = f => { cam.far = Math.max(1.3, Math.min(4.2, cam.far * f)); }; c.addEventListener('wheel', e => { zoom(Math.exp(e.deltaY * .001)); e.preventDefault(); }, {passive: false}); }
 const touch = () => document.body.classList.add('touch'); if (matchMedia('(any-pointer:coarse) and (hover:none)').matches || new URLSearchParams(location.search).has('touch')) touch();
 $('sideways').onclick = async () => { try { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } catch { say('Turn your phone sideways.'); } };
+function along() {                                                    // your characters move with you to another address of this game: open the old one with ?to=https://the-new-one/
+  let came = null; try { came = unpack(location.hash, localStorage); } catch { /* cannot store here */ } if (came !== null) history.replaceState(null, '', location.pathname + location.search);
+  const to = new URLSearchParams(location.search).get('to'); if (to) try { const u = new URL(to), e = $('along'); if (u.protocol === 'https:') { u.hash = pack(localStorage); e.href = u.href; e.textContent = `Take my characters to ${u.host}`; e.hidden = false; } } catch { /* not an address */ }
+  return came;
+}
 async function start() {
+  const came = along();
   if (!gl) return say('This browser cannot show 3D pictures (it needs WebGL 2).');
   programs(); const code = await fetch(new URL('arena.wasm', base)); if (!code.ok) return say('The arena could not be loaded.'); arena = await A.rules(await code.arrayBuffer()); build(settings());
   const placed = Promise.all(A.MODELS.map(async n => { const m = await load('places/' + n).catch(() => null); if (m) { stock[n] = m; furnish(); } }));
   const r = await fetch(new URL('models/index.json', base)); if (!r.ok) return say('No characters yet. Run: python -m code_characters');
   const all = await r.json(); cast = all.filter(c => !c.wild); wild = all.filter(c => c.recipe.kind === 'goblin'); cast.forEach((c, i) => tab($('cast'), c.recipe.name, () => choose(i))); FILES.forEach((f, i) => tab($('files'), f[0], () => file(i)));
-  const want = new URLSearchParams(location.search).get('character'), first = Math.max(0, cast.findIndex(c => c.file === (want || 'hooble'))); requestAnimationFrame(step); if (want) await choose(first); else people.open(); await placed;
+  const want = new URLSearchParams(location.search).get('character'), first = Math.max(0, cast.findIndex(c => c.file === (want || 'hooble'))); requestAnimationFrame(step); if (want) await choose(first); else people.open(); if (came) say(`${came} character${came > 1 ? 's' : ''} moved in.`); await placed;
 }
 window.viewer = {people, dress, person: () => person, kick, dodge, draw, hero: () => hero, advance, weapon, reach, swing, guard, turn, free, play, begin, stop, release, strike, card, effects, mark: () => mark, me, mob, spawn, shoo, cam, keys, stick, jump, choose, state: () => ({triangles: hero && hero.triangles, places: Object.keys(stock).length}), map: () => map, again, arena: () => arena, arenaPanel, settings};
 start().catch(e => say('Something went wrong: ' + e.message));

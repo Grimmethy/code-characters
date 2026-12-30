@@ -17,6 +17,8 @@ python -m http.server 8000 -d viewer           # then open http://localhost:8000
 
 In the viewer you can pick a character, run around an arena, fight goblins, look from every side, and read the code that made it. On a computer, click the scene to play. On a phone, hold it sideways and use the stick and the buttons.
 
+**On your phone's home screen:** serve `viewer/` from an `https` address, open it in Chrome and choose *Add to Home screen*. It then opens full screen and sideways, like an app. Characters are kept per address; to take them to a new one, open the old address with `?to=https://the-new-one/index.html` and press the button.
+
 ## Make your own
 
 Copy a file in `characters/`, change some settings, and build it:

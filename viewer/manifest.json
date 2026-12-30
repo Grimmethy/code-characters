@@ -1,0 +1,18 @@
+{
+  "id": "./index.html",
+  "name": "Goblin Arena",
+  "short_name": "Goblin Arena",
+  "description": "Make a character and fight goblins. Everything is built by code.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#a9cfe8",
+  "theme_color": "#6f8f3a",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-round-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
