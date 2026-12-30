@@ -98,6 +98,7 @@ To add a part, write one function in [`goblin.py`](code_characters/goblin.py) wi
 | Look, and turn | move the mouse | drag the picture |
 | Walk | W A S D or the arrow keys | the stick |
 | Swing | left button, hold for a heavy one | Swing, hold for a heavy one |
+| Shoot | hold the left button to draw, move the mouse to aim, let go | hold Shoot, drag the same thumb to aim, let go |
 | Guard | hold the right button | hold Block |
 | Choose the side | the way the mouse last went: right, left or up | the way you last dragged, or flick the button |
 | Look around without turning | hold Alt | |
@@ -115,6 +116,18 @@ Esc gives the mouse back. You always face where the camera looks, so keep your a
 - Timing and movement count. Running in hits harder, backing away hits softer.
 - A banner flies out with the result: Bonk!, Clang! for a metal hat, Tap! for a glancing blow, Clack! for a block, Whiff! for a miss.
 - **True Strike** (E) marks the nearest goblin within 30 feet. Your next swing at that goblin rolls two dice and keeps the better one.
+
+**Bows and crossbows.** The shot goes where the circle is, and falls somewhere inside it. Nothing bends it towards a goblin.
+
+![Drawing a bow, steady, tired, and a crossbow](docs/aim.jpg)
+
+- **Bow:** the circle closes while you draw and turns gold when it is steady. Hold too long and your arms tire: it turns red, opens up and eats your breath. Let go early and the shot is weak and wild.
+- **Crossbow:** steady almost at once, for as long as you like. After the shot it has to be loaded, at a slow walk, and a dodge starts the loading again.
+- Walking and turning open the circle, the more the faster. Shots drop on the way, so aim a little high at something far off.
+- Dexterity makes the circle smaller and quicker to settle; strength lets you hold a bow longer.
+- On a phone the view slows down while the circle is over a goblin. That is all the help there is.
+
+The rules are in [viewer/aim.mjs](viewer/aim.mjs), apart from the page, so that goblins and spells can use them too.
 - Goblins flinch, run off waving their arms, and drop when their hit points are gone. They also attack: weapon up, run in, strike.
 - **A red mark shows the side** a goblin's blow is coming from. Guard that side to stop it. The more perceptive your character is (Wisdom), the sooner you see the mark. At 0 hit points you fall over, and get up again after a moment.
 

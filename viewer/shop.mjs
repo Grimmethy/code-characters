@@ -45,6 +45,6 @@ const mod = v => Math.floor((v - 10) / 2), HEAVY = 1.25;
 export function armed(s, g) {
   const w = WEAPONS[g.weapon], a = ARMOUR[g.armour], both = twoHands(g), by = !w ? mod(s.str) : w.shot && !w.finesse ? mod(s.dex) : w.finesse ? Math.max(mod(s.str), mod(s.dex)) : mod(s.str);
   return {...s, ac: (a ? a.ac + Math.min(a.dex, mod(s.dex)) : 10 + mod(s.dex)) + (shielded(g) ? 2 : 0), weapon: w ? w.name.toLowerCase() : 'fists', dice: w ? w.dice : 1, sides: w ? both && w.versatile || w.sides || 1 : 1, bonus: w?.shot === 'net' ? 0 : by, hit: 2 + by, metal: false, ...(w?.shot ? {shot: w.shot, far: w.far * .3048} : {}),
-    effort: w ? w.loading ? 1.9 : w.heavy ? HEAVY : w.light ? .8 : 1 : .8, quick: w ? w.heavy ? .82 : w.light ? 1.12 : 1 : 1.12, pace: a && s.str < a.str ? .67 : 1};
+    effort: w ? w.heavy ? HEAVY : w.light ? .8 : 1 : .8, quick: w ? w.heavy ? .82 : w.light ? 1.12 : 1 : 1.12, pace: a && s.str < a.str ? .67 : 1};
 }
-export const about = w => [w.shot === 'net' ? 'holds a goblin still' : w.sides ? `${w.dice}d${w.sides}` : '1 damage', w.versatile && `1d${w.versatile} without a shield`, w.two && 'both hands', w.finesse && 'strength or dexterity', w.heavy && 'slow, heavy', w.light && 'quick', w.loading && 'tiring to load', w.shot && `${w.far} feet`].filter(Boolean).join(', ');
+export const about = w => [w.shot === 'net' ? 'holds a goblin still' : w.sides ? `${w.dice}d${w.sides}` : '1 damage', w.versatile && `1d${w.versatile} without a shield`, w.two && 'both hands', w.finesse && 'strength or dexterity', w.heavy && 'slow, heavy', w.light && 'quick', w.loading && 'slow to load', w.shot && `${w.far} feet`].filter(Boolean).join(', ');
