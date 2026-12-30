@@ -1,0 +1,5 @@
+viewer/models/
+viewer/code/
+__pycache__/
+*.pyc
+.venv/

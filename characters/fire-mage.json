@@ -1,0 +1,28 @@
+{
+ "name": "Fire mage",
+ "seed": 21,
+ "skin": "#e9b591",
+ "eye": "#c2452d",
+ "freckles": 30,
+ "hair": "#d9552b",
+ "curls": 60,
+ "curl": 0.8,
+ "hair_len": 12.0,
+ "hat": "#7e2a22",
+ "hat_tall": 1.15,
+ "hat_bend": -0.9,
+ "brim": 1.05,
+ "flower": "#ffcf6a",
+ "shirt": "#2f2a2e",
+ "cloth": "#454048",
+ "cloth_dark": "#2d292f",
+ "cuffs": "#d98a4a",
+ "boots": "#2a2024",
+ "embroidery": [
+  "#ffb14a",
+  "#f0683a"
+ ],
+ "weapon": "tulip",
+ "pack": "#3b2b1f",
+ "smile": 0.1
+}

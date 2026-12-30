@@ -1,0 +1,29 @@
+{
+ "name": "Night witch",
+ "seed": 5,
+ "skin": "#a9724f",
+ "blush": "#b5563f",
+ "eye": "#7bbf4a",
+ "hair": "#7d2f1d",
+ "curls": 34,
+ "curl": 0.15,
+ "hair_len": 14.5,
+ "hat": "#3a2b52",
+ "hat_tall": 1.35,
+ "hat_bend": 0.45,
+ "brim": 0.8,
+ "flower": "#e8b6dd",
+ "shirt": "#cdbfe0",
+ "cloth": "#4b3869",
+ "cloth_dark": "#33264a",
+ "cuffs": "#8d78b5",
+ "boots": "#26202e",
+ "embroidery": [
+  "#d9c8f5",
+  "#a98be0"
+ ],
+ "weapon": "staff",
+ "lantern": false,
+ "ears": 1.0,
+ "build": 0.9
+}

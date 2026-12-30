@@ -1,0 +1,28 @@
+{
+ "name": "Bard",
+ "seed": 12,
+ "skin": "#6f4630",
+ "blush": "#8e3f36",
+ "eye": "#e0a32e",
+ "hair": "#ece7df",
+ "curls": 40,
+ "curl": 0.45,
+ "hair_len": 8.0,
+ "hat": "#2f7a63",
+ "hat_tall": 0.85,
+ "hat_bend": 1.25,
+ "brim": 1.2,
+ "flower": "#f2c14e",
+ "shirt": "#f0e3c0",
+ "cloth": "#2f7a63",
+ "cloth_dark": "#205545",
+ "cuffs": "#a8d3bf",
+ "boots": "#4a2d1a",
+ "embroidery": [
+  "#f2c14e",
+  "#fff4d6"
+ ],
+ "weapon": "lute",
+ "ears": 0.6,
+ "smile": 1.0
+}

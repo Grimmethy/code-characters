@@ -1,0 +1,30 @@
+{
+ "name": "Baker",
+ "seed": 8,
+ "skin": "#f3cdb0",
+ "eye": "#7a4a26",
+ "freckles": 16,
+ "hair": "#c98a3a",
+ "curls": 52,
+ "curl": 1.0,
+ "hair_len": 6.0,
+ "hat": "#e6ddcb",
+ "hat_tall": 0.72,
+ "hat_bend": 0.5,
+ "brim": 0.45,
+ "flower": "#e79a3c",
+ "hat_band": "#b2493a",
+ "shirt": "#f4efe4",
+ "cloth": "#b2493a",
+ "cloth_dark": "#8a3429",
+ "cuffs": "#efc9b5",
+ "boots": "#7a5230",
+ "embroidery": [
+  "#fff4d6",
+  "#f2c14e"
+ ],
+ "weapon": "spoon",
+ "build": 1.13,
+ "tall": 0.93,
+ "pack": "#a5763f"
+}
