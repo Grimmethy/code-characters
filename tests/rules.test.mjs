@@ -28,6 +28,16 @@ test('a guard works on its own side, and only when facing the blow', () => {
 test('the weapon touches what it passes through, and nothing else', () => {
   const g = {x: 1, z: 0, tall: .8}; assert.ok(R.touches([.3, .5, 0], [.8, .5, 0], g)); assert.ok(!R.touches([.1, .5, 0], [.6, .5, 0], g));       // out of reach
   assert.ok(R.touches([1, .5, -.6], [1, .5, .6], g)); assert.ok(!R.touches([1, 1.5, -.6], [1, 1.5, .6], g)); assert.ok(!R.touches([.3, .5, .8], [1, .5, .8], g)); });   // over the head, past the side
+test('a swing that ends on the target still touches it', () => {
+  assert.ok(R.touches([-2, .5, 0], [1, .5, 0], {x: 1, z: 0, tall: .8}));   // only the last step reaches the target
+});
+test('True Strike works at exactly its cost, not only above it', () => {
+  assert.deepEqual(R.channel(R.MANA.strike, true), [0, true]);
+});
+test('the modifier signs itself: plus from ten up, a real minus below, offset from ten', () => {
+  assert.equal(R.mod(10), '+0'); assert.equal(R.mod(16), '+3'); assert.equal(R.mod(20), '+5');
+  assert.equal(R.mod(8), '\u22121'); assert.equal(R.mod(9), '\u22121');
+});
 test('there is a word for every outcome', () => { for (const k of ['clean', 'metal', 'crit', 'glancing', 'blocked', 'ouch', 'parry', 'kick', 'miss']) assert.match(R.shout(k), /!$/); });
 test('the last way the mouse went is the side; small or downward movements change nothing', () => {
   assert.equal(R.stored('H', 30, 5), 'R'); assert.equal(R.stored('H', -30, 5), 'L'); assert.equal(R.stored('L', 5, -30), 'H'); assert.equal(R.stored('L', 5, 30), 'L'); assert.equal(R.stored('L', 6, 0), 'L'); });
