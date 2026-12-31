@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {WEAPONS, ARMOUR, BUDGET, none, buy, giveBack, hold, after, shielded, left, spent, honest, armed, twoHands, money} from '../viewer/shop.mjs';
+import {WEAPONS, ARMOUR, BUDGET, none, buy, giveBack, hold, after, shielded, left, spent, honest, armed, twoHands, money, about} from '../viewer/shop.mjs';
 import {commoner, stats, sound, pieces, become, outfit, STYLES} from '../viewer/people.mjs';
 import {attack} from '../viewer/rules.mjs';
 const plain = {str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10, hp: 8}, with_ = g => ({...none(), ...(g.weapon ? {weapons: [g.weapon]} : {}), ...g});
@@ -51,4 +51,28 @@ test('class outfits: twelve, only looks, for every race', () => {
     outfit(p, ''); assert.equal(p.wear.hat, ''); assert.ok(pieces(p).includes('top-shirt'));
   }
   const p = commoner('elf'); outfit(p, 'wizard'); p.wear.hat = 'straw'; outfit(p, 'monk'); assert.equal(p.wear.hat, 'headband'); p.wear.hat = 'cap'; outfit(p, ''); assert.equal(p.wear.hat, 'cap'); assert.equal(become(p, 'human').wear.style, '');
+});
+test('say: hyphenated weapon IDs become title-case display names via the fallback formatter', () => {
+  assert.equal(WEAPONS['light-hammer'].name, 'Light hammer');
+  assert.equal(WEAPONS['war-pick'].name, 'War pick');
+  assert.equal(WEAPONS.greatclub.name, 'Greatclub');
+  assert.equal(WEAPONS.javelin.name, 'Javelin');
+});
+test('NAMES map: crossbows carry their explicit display names, not the say() fallback', () => {
+  assert.equal(WEAPONS['light-crossbow'].name, 'Light crossbow');
+  assert.equal(WEAPONS['hand-crossbow'].name, 'Hand crossbow');
+  assert.equal(WEAPONS['heavy-crossbow'].name, 'Heavy crossbow');
+  assert.notEqual(WEAPONS['light-crossbow'].name, 'Light+crossbow');
+});
+test('honest: the potions guard rejects non-integer, zero, and negative counts', () => {
+  assert.equal(honest({potions: -3}).potions, 0);
+  assert.equal(honest({potions: 0}).potions, 0);
+  assert.equal(honest({potions: 1.5}).potions, 0);
+  assert.equal(honest({potions: 'two'}).potions, 0);
+  assert.equal(honest({potions: 2}).potions, 2);
+});
+test('about: a net weapon reads "holds a goblin still", not its damage dice', () => {
+  const desc = about(WEAPONS.net);
+  assert.ok(desc.includes('holds a goblin still'), `expected net description to include "holds a goblin still", got: ${desc}`);
+  assert.ok(!desc.includes('1d0'), `net should not show "1d0" damage, got: ${desc}`);
 });
