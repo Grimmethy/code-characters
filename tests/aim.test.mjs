@@ -26,3 +26,18 @@ test('the thumb: still in the middle, faster further out, never past full speed'
   assert.deepEqual(lean(0, 0), [0, 0]); assert.deepEqual(lean(REST, 0), [0, 0]); const v = [15, 25, 40, FAR].map(x => lean(x, 0)[0]); for (let i = 1; i < v.length; i++) assert.ok(v[i] > v[i - 1]);
   assert.ok(v[0] < .1); assert.equal(v.at(-1), 1); assert.ok(Math.abs(Math.hypot(...lean(-300, 400)) - 1) < 1e-9); assert.ok(lean(-300, 400)[0] < 0);
 });
+test('bend adds the aside angle to the heading and the up angle to the height', () => {
+  const near = (p, q) => p.every((v, i) => Math.abs(v - q[i]) < 1e-9), s = Math.sin(.05), c = Math.cos(.05);
+  assert.ok(near(bend([0, 0, 1], .05, 0), [s, 0, c]));
+  assert.ok(near(bend([0, 0, 1], 0, .05), [0, s, c]));
+  assert.ok(near(bend([0, 0, 1], .05, .05), [s * c, s, c * c]));
+});
+test('beside sums the three products along the line, and a point on the line lies beside it by nothing', () => {
+  const [a, b] = beside([0, 0, 0], [.6, .48, .64], [1, 2, 3]); assert.ok(Math.abs(a - 3.48) < 1e-9);
+  const [a2, b2] = beside([0, 0, 0], [.6, .48, .64], [1.2, .96, 1.28]); assert.ok(Math.abs(a2 - 2) < 1e-9 && Math.abs(b2) < 1e-9);
+  const [a3, b3] = beside([0, 0, 0], [.6, .8, 0], [.8, -.6, 0]); assert.ok(Math.abs(a3) < 1e-9 && Math.abs(b3 - 1) < 1e-9);
+});
+test('a thumb inside the rest radius returns exactly zero in both directions, and past it moves', () => {
+  assert.deepStrictEqual(lean(-REST, 0), [0, 0]); assert.deepStrictEqual(lean(0, -REST), [0, 0]); assert.deepStrictEqual(lean(REST - 1, 0), [0, 0]);
+  assert.ok(lean(REST + 1, 0)[0] > 0);
+});
