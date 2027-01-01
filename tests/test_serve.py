@@ -1,4 +1,5 @@
 import json
+import os
 import pathlib
 import tempfile
 import threading
@@ -20,8 +21,8 @@ class Owned(unittest.TestCase):
         self.root = root
         self.start('127.0.0.1')
 
-    def start(self, address):
-        self.s = serve.server(0, address, {'hers': {'me-login'}}, self.root)
+    def start(self, address, owners=None):
+        self.s = serve.server(0, address, owners or {'hers': {'me-login'}}, self.root)
         threading.Thread(target=self.s.serve_forever, daemon=True).start()
         self.addCleanup(self.s.server_close)
         self.addCleanup(self.s.shutdown)
@@ -36,8 +37,9 @@ class Owned(unittest.TestCase):
                 self.assertEqual(r.headers['Cache-Control'], 'no-cache')
                 return r.status, r.read()
         except urllib.error.HTTPError as e:
+            body = e.read()
             e.close()
-            return e.code, b''
+            return e.code, body
 
     def test_her_owner_gets_her(self):
         self.assertEqual(self.get('models/hers.glb', 'Me-login')[0], 200)
@@ -50,6 +52,38 @@ class Owned(unittest.TestCase):
             self.assertEqual(self.get('models/hers.glb', who, 'HEAD')[0], 404)
             self.assertEqual(json.loads(self.get('models/index.json', who)[1]), [{'file': 'baker'}])
             self.assertEqual(self.get('models/baker.glb', who)[0], 200)
+
+    def test_refusals_never_name_the_locked_character(self):
+        paths = ('models/hers.glb', 'models/%68ers.glb', 'models//hers.glb', 'models/x/../hers.glb', 'models/HERS.glb', 'models/%2e%2e/models/hers.glb', 'models%2fhers.glb', 'models/./hers.glb')
+        for who in (None, 'other-login', 'me-login.evil'):
+            for path in paths:
+                code, body = self.get(path, who)
+                self.assertEqual(code, 404, (who, path))
+                self.assertNotIn(b'hers', body.lower(), (who, path))
+
+    def test_a_symlink_to_her_is_refused(self):
+        os.symlink(self.root / 'models/hers.glb', self.root / 'models/link.glb')
+        self.assertEqual(self.get('models/link.glb', 'other-login')[0], 404)
+        self.assertEqual(self.get('models/link.glb', 'me-login')[0], 200)
+
+    def test_a_dotted_character_name_is_locked(self):
+        (self.root / 'models/a.b.glb').write_bytes(b'x')
+        self.start('127.0.0.1', {'a.b': {'me-login'}})
+        self.assertEqual(self.get('models/a.b.glb', 'other-login')[0], 404)
+        self.assertEqual(self.get('models/a.b.glb', 'me-login')[0], 200)
+
+    def test_the_settings_key_is_matched_in_any_case(self):
+        self.start('127.0.0.1', {'Hers': {'me-login'}})
+        self.assertEqual(self.get('models/hers.glb', 'other-login')[0], 404)
+        self.assertEqual(self.get('models/HERS.glb', 'other-login')[0], 404)
+        self.assertEqual(self.get('models/hers.glb', 'me-login')[0], 200)
+
+    def test_the_directory_listing_hides_her(self):
+        code, body = self.get('models/', 'other-login')
+        self.assertEqual(code, 200)
+        self.assertNotIn(b'hers', body)
+        self.assertIn(b'baker.glb', body)
+        self.assertIn(b'hers.glb', self.get('models/', 'me-login')[1])
 
     def test_a_login_is_not_believed_on_an_open_address(self):
         self.start('0.0.0.0')
@@ -71,6 +105,24 @@ class Owned(unittest.TestCase):
         (self.root / 'owned.json').write_text('{')
         with self.assertRaises(ValueError):
             serve.owned(self.root / 'owned.json')
+
+    def test_a_list_of_the_wrong_shape_is_an_error(self):
+        (self.root / 'owned.json').write_text('["hers"]')
+        with self.assertRaises(ValueError):
+            serve.owned(self.root / 'owned.json')
+
+    def test_a_login_written_as_a_string_is_an_error(self):
+        (self.root / 'owned.json').write_text('{"hers": "me-login"}')
+        with self.assertRaises(ValueError):
+            serve.owned(self.root / 'owned.json')
+
+    def test_a_missing_list_stops_startup(self):
+        with self.assertRaises(FileNotFoundError):
+            serve.owned(self.root / 'missing.json')
+
+    def test_names_and_logins_are_case_folded_on_load(self):
+        (self.root / 'owned.json').write_text('{"Hers": ["Me-Login"]}')
+        self.assertEqual(serve.owned(self.root / 'owned.json'), {'hers': {'me-login'}})
 
 
 if __name__ == '__main__':

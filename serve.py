@@ -10,6 +10,7 @@ the number changes with the code, and every file of a new version has an address
 """
 import functools
 import hashlib
+import html
 import http.server
 import io
 import ipaddress
@@ -18,16 +19,17 @@ import os
 import pathlib
 import re
 import sys
+import urllib.parse
 
 OWNED = pathlib.Path.home() / '.config/code-characters/owned.json'
 
 
 def owned(path=OWNED):
     """Character to logins. A file that cannot be read stops the server: better no game than somebody's character for everybody."""
-    if not path.exists():
-        return {}
     got = json.loads(path.read_text())
-    return {str(name): {login.lower() for login in logins} for name, logins in got.items()}
+    if not isinstance(got, dict) or not all(isinstance(v, list) and all(isinstance(x, str) for x in v) for v in got.values()):
+        raise ValueError(f'{path} must map each character to a list of logins')
+    return {name.lower(): {login.lower() for login in logins} for name, logins in got.items()}
 
 
 def version(folder):
@@ -56,19 +58,46 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
     def login(self):
-        alone = ipaddress.ip_address(self.server.server_address[0]).is_loopback
+        try:
+            alone = ipaddress.ip_address(self.server.server_address[0]).is_loopback
+        except ValueError:
+            alone = False
         return self.headers.get('Tailscale-User-Login', '').lower() if alone else ''
 
     def may(self, name):
-        return name not in self.owners or (bool(self.login()) and self.login() in self.owners[name])
+        key = name.lower()
+        return key not in self.owners or (bool(self.login()) and self.login() in self.owners[key])
+
+    def hidden(self, filename):
+        """True for a file or folder name that is, or starts with, a character this viewer may not see."""
+        n = filename.lower()
+        return any((n == k or n.startswith(k + '.')) and not self.may(k) for k in self.owners)
+
+    def list_directory(self, path):
+        try:
+            names = os.listdir(path)
+        except OSError:
+            self.send_error(404, 'No permission to list directory')
+            return None
+        shown = [n for n in names if not self.hidden(n) and not self.hidden(os.path.basename(os.path.realpath(os.path.join(path, n))))]
+        rows = []
+        for n in sorted(shown, key=str.lower):
+            slash = '/' if os.path.isdir(os.path.join(path, n)) else ''
+            rows.append('<li><a href="' + html.escape(urllib.parse.quote(n) + slash) + '">' + html.escape(n + slash) + '</a></li>')
+        title = 'Directory listing'
+        page = '<!DOCTYPE HTML><html lang="en"><head><meta charset="utf-8"><title>' + title + '</title></head><body><h1>' + title + '</h1><hr><ul>' + ''.join(rows) + '</ul><hr></body></html>\n'
+        return self.give(page.encode(), 'text/html; charset=utf-8')
 
     def send_head(self):
-        path = pathlib.Path(os.path.realpath(self.translate_path(self.path)))
-        if not all(self.may(name) for name in self.owners if path.name.lower().split('.')[0] == name.lower()):
+        raw = pathlib.Path(self.translate_path(self.path))
+        path = pathlib.Path(os.path.realpath(raw))
+        root = pathlib.Path(os.path.realpath(self.directory))
+        parts = path.relative_to(root).parts if path.is_relative_to(root) else (path.name,)
+        if any(self.hidden(part) for part in parts):
             self.send_error(404)
             return None
         if path.name == 'index.json' and path.parent.name == 'models' and path.is_file():
-            cast = [dict(c, mine=True) if c['file'] in self.owners else c for c in json.loads(path.read_text()) if self.may(c['file'])]
+            cast = [dict(c, mine=True) if c['file'].lower() in self.owners else c for c in json.loads(path.read_text()) if self.may(c['file'])]
             return self.give(json.dumps(cast).encode(), 'application/json')
         if path == pathlib.Path(os.path.realpath(self.directory)) and self.path.split('?')[0].endswith('/'):
             path = path / 'index.html'
@@ -79,6 +108,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 def server(port, address, owners, folder=pathlib.Path(__file__).resolve().parent / 'viewer'):
+    owners = {name.lower(): {login.lower() for login in logins} for name, logins in owners.items()}
     handler = type('Handler', (Handler,), {'owners': owners})
     return http.server.ThreadingHTTPServer((address, port), functools.partial(handler, directory=str(folder)))
 
