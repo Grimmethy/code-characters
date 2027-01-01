@@ -619,8 +619,10 @@ SLOTS = {"hair": ("hair", HAIR), "beard": ("hair", BEARDS), "top": ("top", TOPS)
 
 FACES = {"human": dict(jaw=.3, chin=.6), "elf": dict(wide=.93, long=1.02, slant=.16, eye=1.08, brow=.8), "half-elf": dict(wide=.96, slant=.09, eye=1.02, chin=.4),
          "dwarf": dict(wide=1.04, jaw=.7, brow=1.7, eye=.86, cheeks=.7), "halfling": dict(cheeks=1., eye=1.06), "gnome": dict(wide=1.02, cheeks=.6, eye=1.15, brow=1.2),
-         "half-orc": dict(wide=1.02, jaw=1.25, brow=1.9, eye=.84, slant=.1, chin=.8, tusks=True, lip=1.4), "tiefling": dict(wide=.96, slant=.2, eye=1., brow=1.1, chin=.7)}
-EXTRA = {"ears-round": lambda p: ears(p, 0), "ears-elf": lambda p: ears(p, 5.2, .55), "ears-half": lambda p: ears(p, 2.6, .5), "ears-gnome": lambda p: ears(p, 3.4, .25),
+         "half-orc": dict(wide=1.02, jaw=1.25, brow=1.9, eye=.84, slant=.1, chin=.8, tusks=True, lip=1.4), "tiefling": dict(wide=.96, slant=.2, eye=1., brow=1.1, chin=.7),
+         "orc": dict(wide=1.16, jaw=1.6, brow=2.3, eye=.8, slant=.1, chin=1., tusks=True, lip=1.6),
+         "goblin": dict(wide=1.08, eye=1.35, slant=.24, brow=.9, chin=.35, jaw=.2)}
+EXTRA = {"ears-round": lambda p: ears(p, 0), "ears-elf": lambda p: ears(p, 5.2, .55), "ears-half": lambda p: ears(p, 2.6, .5), "ears-gnome": lambda p: ears(p, 3.4, .25), "ears-goblin": lambda p: ears(p, 7.5, .2),
          "ears-frill": frills, "nose-small": lambda p: nose(p, "small"), "nose-fine": lambda p: nose(p, "fine"), "nose-round": lambda p: nose(p, "round"),
          "nose-long": lambda p: nose(p, "long"), "nose-broad": lambda p: nose(p, "broad"), "horns-swept": lambda p: horns(p, "swept"), "horns-curled": lambda p: horns(p, "curled"),
          "hair-under": under, "hem-tunic": lambda p: hem(p, 11.6, 6.3), "hem-smock": lambda p: hem(p, 13.6, 5.9), "horns-short": lambda p: horns(p, "short"), "tail": tail}
