@@ -120,6 +120,29 @@ class Owned(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             serve.owned(self.root / 'missing.json')
 
+    def test_refusals_are_not_cacheable(self):
+        for who in (None, 'other-login', 'me-login.evil'):
+            ask = urllib.request.Request(f'http://127.0.0.1:{self.s.server_address[1]}/models/hers.glb', headers={'Tailscale-User-Login': who} if who else {})
+            try:
+                urllib.request.urlopen(ask)
+                self.fail((who, 'was let in'))
+            except urllib.error.HTTPError as e:
+                self.assertEqual(e.code, 404, who)
+                self.assertEqual(e.headers['Cache-Control'], 'no-cache', who)
+                e.close()
+
+    def test_her_owner_can_head_her(self):
+        self.assertEqual(self.get('models/hers.glb', 'me-login', 'HEAD')[0], 200)
+
+    def test_the_directory_listing_shows_her_to_her_owner(self):
+        self.assertIn(b'hers.glb', self.get('models/', 'me-login')[1])
+
+    def test_every_listed_owner_gets_her(self):
+        self.start('127.0.0.1', {'hers': {'me-login', 'second-login'}})
+        self.assertEqual(self.get('models/hers.glb', 'me-login')[0], 200)
+        self.assertEqual(self.get('models/hers.glb', 'second-login')[0], 200)
+        self.assertEqual(self.get('models/hers.glb', 'other-login')[0], 404)
+
     def test_names_and_logins_are_case_folded_on_load(self):
         (self.root / 'owned.json').write_text('{"Hers": ["Me-Login"]}')
         self.assertEqual(serve.owned(self.root / 'owned.json'), {'hers': {'me-login'}})
