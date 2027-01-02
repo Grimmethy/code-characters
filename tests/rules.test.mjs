@@ -34,6 +34,40 @@ test('a swing that ends on the target still touches it', () => {
 test('True Strike works at exactly its cost, not only above it', () => {
   assert.deepEqual(R.channel(R.MANA.strike, true), [0, true]);
 });
+test('sweet timing returns zero outside the active window', () => {
+  assert.equal(R.sweet(0), 0); assert.equal(R.sweet(-.1), 0);
+  assert.equal(R.sweet(R.WIND), 0); assert.equal(R.sweet(R.OVER), 0);
+  assert.equal(R.sweet(1), 0); assert.equal(R.sweet(2), 0);
+});
+test('sweet timing rises then falls between the three markers', () => {
+  near(R.sweet(.26), 0); near(R.sweet(.66), 0);
+  near(R.sweet(.46), 1);
+  assert.ok(R.sweet(.36) > R.sweet(.30));
+  assert.ok(R.sweet(.50) > R.sweet(.56));
+});
+test('power clamps to zero for quick swings and to one for maximum hold', () => {
+  assert.equal(R.power(0), 0); assert.equal(R.power(.2), 0);
+  assert.equal(R.power(1), 1); assert.equal(R.power(2), 1);
+  assert.ok(R.power(.5) > 0 && R.power(.5) < 1);
+});
+test('speed scales linearly then clamps', () => {
+  near(R.speed(0), 1);
+  near(R.speed(-1.5), .5); near(R.speed(-3), .5);
+  near(R.speed(1.5), 1.5); near(R.speed(3), 1.5);
+});
+test('touches rejects a target that is too short', () => {
+  assert.ok(!R.touches([0, .5, 0], [2, .5, 0], {x: 1, z: 0, tall: .1}));
+});
+test('touches accepts a target that is very wide', () => {
+  assert.ok(R.touches([0, .5, 0], [2, .5, 0], {x: 1, z: 0, tall: 2}));
+});
+test('attack with natural 1 and advantage still fumbles', () => {
+  assert.equal(R.attack(me, goblin, {advantage: true}, dice(1, 5)).clean, false);
+});
+test('attack force rounds before clamping the minimum', () => {
+  assert.equal(R.attack({hit: 0, bonus: 1, sides: 4}, goblin, {force: .4}, dice(15, 2)).damage, 1);
+  assert.equal(R.attack({hit: 0, bonus: 1, sides: 4}, goblin, {force: .6}, dice(15, 2)).damage, 2);
+});
 test('the modifier signs itself: plus from ten up, a real minus below, offset from ten', () => {
   assert.equal(R.mod(10), '+0'); assert.equal(R.mod(16), '+3'); assert.equal(R.mod(20), '+5');
   assert.equal(R.mod(8), '\u22121'); assert.equal(R.mod(9), '\u22121');
