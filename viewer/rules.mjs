@@ -23,7 +23,8 @@ export const guarded = (guard, from, turned) => guard === facing[from] && Math.a
 /** The side the mouse went last, from its latest movement. Too little, or downwards, changes nothing. */
 export const stored = (last, x, y, least = 12) => Math.hypot(x, y) < least ? last : -y > Math.abs(x) ? 'H' : Math.abs(x) < y ? last : x < 0 ? 'L' : 'R';
 /** How near an attacker must be, in metres, before you can tell the side: further for the perceptive. */
-export const sight = wisdom => Math.max(.8, 1.4 + .4 * Math.floor((wisdom - 10) / 2));
+// A wisdom that is not a finite number is read as the neutral 10, so the result is always finite.
+export const sight = wisdom => Math.max(.8, 1.4 + .4 * Math.floor(((Number.isFinite(wisdom) ? wisdom : 10) - 10) / 2));
 
 // Breath: 100 is fresh. Swinging, dodging and kicking cost it, and so does having your blow stopped. A guard always holds, out of breath or not.
 export const FULL = 100, COST = {swing: 10, heavy: 12, stopped: 8, dodge: 28, kick: 16, raise: 4, goblinSwing: 25, goblinBlock: 22, goblinHeavy: 14}, OPEN = 1.2;

@@ -42,6 +42,11 @@ test('there is a word for every outcome', () => { for (const k of ['clean', 'met
 test('the last way the mouse went is the side; small or downward movements change nothing', () => {
   assert.equal(R.stored('H', 30, 5), 'R'); assert.equal(R.stored('H', -30, 5), 'L'); assert.equal(R.stored('L', 5, -30), 'H'); assert.equal(R.stored('L', 5, 30), 'L'); assert.equal(R.stored('L', 6, 0), 'L'); });
 test('the perceptive see an attack coming from further away', () => { near(R.sight(10), 1.4); near(R.sight(16), 2.6); near(R.sight(8), 1); near(R.sight(1), .8); });
+test('sight stays finite for a missing or non-numeric wisdom, is at least .8 for a fraction, and unchanged for an integer', () => {
+  for (const w of [undefined, NaN, 'abc']) near(R.sight(w), R.sight(10));
+  assert.ok(Number.isFinite(R.sight(12.5)) && R.sight(12.5) >= .8);
+  near(R.sight(14), 1.4 + .4 * Math.floor((14 - 10) / 2));
+});
 test('breath comes back only after a rest, slower behind a guard, and never past full', () => {
   assert.deepEqual(R.breathe(50, .5, .1), [50, .4]); near(R.breathe(50, 0, 1)[0], 76); near(R.breathe(50, 0, 1, true)[0], 63); assert.equal(R.breathe(95, 0, 1)[0], R.FULL); });
 test('only a guard that has just gone up throws the attacker open', () => { assert.equal(R.parried(.05), false); assert.equal(R.parried(.2), true); assert.equal(R.parried(.5), false); });
