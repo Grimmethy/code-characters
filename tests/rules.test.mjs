@@ -39,6 +39,10 @@ test('the modifier signs itself: plus from ten up, a real minus below, offset fr
   assert.equal(R.mod(8), '\u22121'); assert.equal(R.mod(9), '\u22121');
 });
 test('there is a word for every outcome', () => { for (const k of ['clean', 'metal', 'crit', 'glancing', 'blocked', 'ouch', 'parry', 'kick', 'miss']) assert.match(R.shout(k), /!$/); });
+test('ouch gives its three words in order, and an unknown kind throws', () => {
+  const roll = dice(1, 2, 3);
+  assert.deepEqual([R.shout('ouch', roll), R.shout('ouch', roll), R.shout('ouch', roll)], ['Ouch!', 'Oof!', 'Yowch!']);
+  assert.throws(() => R.shout('not-a-kind'), TypeError); });
 test('the last way the mouse went is the side; small or downward movements change nothing', () => {
   assert.equal(R.stored('H', 30, 5), 'R'); assert.equal(R.stored('H', -30, 5), 'L'); assert.equal(R.stored('L', 5, -30), 'H'); assert.equal(R.stored('L', 5, 30), 'L'); assert.equal(R.stored('L', 6, 0), 'L'); });
 test('the perceptive see an attack coming from further away', () => { near(R.sight(10), 1.4); near(R.sight(16), 2.6); near(R.sight(8), 1); near(R.sight(1), .8); });
